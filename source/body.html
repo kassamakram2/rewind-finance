@@ -1,0 +1,16 @@
+<div class="shell">
+<aside>
+<div class="brand"><span class="logo" aria-hidden="true">◇</span><div>Financial Regret<br>Simulator<small>PERSONAL FINANCE TRACKER</small></div></div>
+<nav aria-label="Main navigation"><button data-view="home">Overview</button><button data-view="accounts">Accounts</button><button data-view="invest">Investments</button><button data-view="ledger">Transactions</button><button data-view="loans">Loans & debts</button></nav>
+<div class="privacy"><i></i> Offline prototype<br><small>No bank connections</small></div>
+</aside>
+<main>
+<header><div><div class="eyebrow">PERSONAL FINANCE / <span id="section"></span></div><h1 id="title"></h1><p id="subtitle"></p></div><button type="button" class="secondary" id="demo">Try sample data</button></header>
+<section id="mode" class="banner" hidden>Sample mode · Changes here won’t affect your own entries.</section>
+<section id="storage" class="banner" role="status" hidden></section>
+<div id="content"></div>
+<div class="notice"><div id="toast" role="status" aria-live="polite"></div><button type="button" class="secondary" id="undo" hidden>Undo</button></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
+<footer>Manual entries only. Records stay in this browser for this copy of the file. No live prices or bank access. This prototype is not a substitute for your own records.</footer>
+</main></div>
+<dialog id="editor" aria-labelledby="edTitle"><form id="recordForm"><div class="modalhead"><h2 id="edTitle"></h2><button type="button" class="secondary" id="close">Cancel</button></div><div id="fields"></div><div id="error" role="alert"></div><button type="submit" class="primary" id="save">Save</button></form></dialog>
