@@ -237,8 +237,10 @@ function currencyOf(d){
  const c=new Map((d.accounts||[]).map(a=>[a.id,a.currency]));
  return r=>c.get(r.account??r.from)??d.settings.currency;
 }
+// True for a record whose amounts are implicitly in the workspace currency (it stores no currency of its own).
+const usesWorkspaceCurrency=(key,r)=>key==='invest'||key==='loans'||(key==='ledger'&&!has(r,'account')&&!has(r,'from'));
 // The workspace currency can change only while no record is implicitly recorded in it.
-const currencyLocked=d=>d.invest.length>0||d.loans.length>0||d.ledger.some(r=>!has(r,'account')&&!has(r,'from'));
+const currencyLocked=d=>d.invest.length>0||d.loans.length>0||d.ledger.some(r=>usesWorkspaceCurrency('ledger',r));
 // Dashboard totals for active accounts, one group per currency (workspace currency first).
 function accountTotals(d,today){
  const bal=accountBalances(d,today), groups=new Map();
@@ -287,20 +289,198 @@ function setArchived(d,id,archived){
 }
 
 // ---- Delete and undo -----------------------------------------------------------
-function removeRecord(d,key,id){
+// The archived accounts a transaction references.
+const archivedRefs=(d,r)=>['account','from','to'].filter(k=>has(r,k)).map(k=>d.accounts.find(a=>a.id===r[k])).filter(a=>a&&a.archived);
+// Why a record can't be deleted, or null if it can. The whole dataset is checked with the record removed.
+function removalProblem(d,key,id){
  const index=d[key].findIndex(r=>r.id===id);
- if(index<0)throw Error('That entry no longer exists.');
- if(key==='accounts'&&refsTo(d,id).length)throw Error('This account has transactions, so it can’t be deleted. Archive it instead to keep its history.');
- const [record]=d[key].splice(index,1);
- return {key,index,record};
+ if(index<0)return 'That entry no longer exists.';
+ if(key==='accounts'&&refsTo(d,id).length)return 'This account has transactions, so it can’t be deleted. Archive it instead to keep its history.';
+ const a=key==='ledger'?archivedRefs(d,d.ledger[index])[0]:null;
+ if(a)return 'This transaction belongs to the archived account “'+a.name+'”. Deleting it would change that account’s balance. Reactivate the account first.';
+ const errors=validateData({...d,[key]:d[key].filter((_,i)=>i!==index)});
+ return errors.length?errors[0]:null;
+}
+// Deletes only if the data stays valid. The returned undo entry records the workspace currency of a
+// record that has no currency of its own, so it can never be restored under a different currency.
+function removeRecord(d,key,id){
+ const problem=removalProblem(d,key,id);
+ if(problem)throw Error(problem);
+ const index=d[key].findIndex(r=>r.id===id), record=d[key][index], entry={key,index,record};
+ if(usesWorkspaceCurrency(key,record))entry.currency=d.settings.currency;
+ d[key]=d[key].filter((_,i)=>i!==index);
+ return entry;
 }
 // Restores only if the whole dataset is still valid with the record back (for example, its accounts still exist).
-function restoreRecord(d,{key,index,record}){
+function restoreRecord(d,{key,index,record,currency}){
+ if(currency!==undefined&&currency!==d.settings.currency)throw Error('This entry was recorded in '+currency+', but the workspace currency is now '+d.settings.currency+'. Amounts are never converted, so it can’t be restored.');
  if(d[key].some(r=>r.id===record.id))throw Error('That entry is already in your records.');
+ const a=key==='ledger'?archivedRefs(d,record)[0]:null;
+ if(a)throw Error('This transaction belongs to the archived account “'+a.name+'”. Reactivate the account, then undo again.');
  const next=[...d[key]];next.splice(Math.min(index,next.length),0,record);
  const errors=validateData({...d,[key]:next});
  if(errors.length)throw Error(errors[0]);
  d[key]=next;
 }
 const recordCount=d=>COLLECTIONS.reduce((v,k)=>v+d[k].length,0);
-if(typeof module!=='undefined')module.exports={SCHEMA_VERSION,CURRENCIES,ACCOUNT_TYPES,MAX_CENTS,BACKUP_FORMAT,MIGRATIONS,fresh,day,shift,localDay,cents,remaining,nextReminder,acknowledge,repay,summary,flags,recordErrors,validateData,migrate,parseData,exportBackup,parseBackup,salvage,removeRecord,restoreRecord,recordCount,accountBalances,currencyOf,currencyLocked,accountTotals,recentAccountTransactions,saveRecord,setArchived,otherCurrencyCount};
+// ---- Import from the Version 1 app -----------------------------------------------
+// The older standalone app ("Version 1") keeps {mode,theme,sample,mine} under its own browser key and stores
+// amounts as decimal numbers. This is unrelated to MIGRATIONS above, which upgrades this app's own data.
+// Everything here is pure: it reads V1 text and returns a plan. It never writes, rounds, converts or guesses.
+const LEGACY_KEY='frs-v1', LEGACY_ID='frsv1-';
+// Decimal places stored for each workspace currency. The app stores hundredths for every currency it supports;
+// a currency missing here can't be imported.
+const MINOR_DIGITS={PKR:2,USD:2,GBP:2,EUR:2,AED:2,CAD:2};
+const LEGACY_KINDS={
+ tx:{key:'ledger',label:'Transaction',fields:['id','name','type','cat','amount','date']},
+ inv:{key:'invest',label:'Investment',fields:['id','name','type','cost','value','date']},
+ loans:{key:'loans',label:'Loan',fields:['id','name','dir','amount','date','reps','fu']}
+};
+// V1 investment types with no equivalent here. "Other" is the only accurate choice, and the preview says so.
+const LEGACY_TYPES={Gold:'Other','Savings scheme':'Other'};
+// Names V1 gives its built-in sample entries, used to spot a person's own entries typed in while in sample mode.
+const LEGACY_SAMPLE=['Monthly salary','To savings account','Rent share','Groceries','Electricity & gas','Fuel & rides','Eating out','Freelance logo project','Freelance website copy','Phone repair','Equity index fund','Money market fund','Gold savings','Hamza (friend)','Sana · bike repair'];
+// Converts a V1 decimal number to integer minor units by moving the decimal point in its shortest exact text
+// form, so no floating-point arithmetic touches the amount. Returns {n}, or {kind,why} if it can't be exact.
+function legacyAmount(v,digits,min=1){
+ if(!Number.isSafeInteger(digits)||digits<0)return {kind:'review',why:'is in a currency this app can’t store'};
+ if(typeof v!=='number'||!Number.isFinite(v))return {kind:'invalid',why:'is not a valid number'};
+ if(v<0)return {kind:'invalid',why:'is negative ('+v+')'};
+ const parts=/^(\d+)(?:\.(\d+))?$/.exec(String(v));
+ if(!parts&&v>=1)return {kind:'invalid',why:'is too large ('+v+')'};
+ if(!parts||(parts[2]||'').length>digits)return {kind:'review',why:'('+v+') has more than '+digits+' decimal places, so it can’t be stored exactly. It was not rounded'};
+ const n=Number(parts[1]+(parts[2]||'').padEnd(digits,'0'));
+ if(!Number.isSafeInteger(n)||n>MAX_CENTS)return {kind:'invalid',why:'is too large ('+v+')'};
+ if(n<min)return {kind:'invalid',why:'is zero'};
+ return {n};
+}
+// Turns one V1 record into a V2 record. Any issue withholds the whole record, so a loan is never imported
+// with part of its repayment history missing.
+function legacyRecord(kind,rec,digits,today){
+ const {key,fields}=LEGACY_KINDS[kind], issues=[], notes=[], add=(k,text)=>issues.push({kind:k,text});
+ if(!isObj(rec)){add('invalid','it is not a record.');return {key,issues,notes}}
+ const extra=(o,allowed,where)=>{for(const k of Object.keys(o))if(!allowed.includes(k))add('review',where+'“'+k+'” is not a Version 1 field, so its meaning is unknown.')};
+ const amount=(o,k,what,min)=>{const r=legacyAmount(o[k],digits,min);if(r.why)add(r.kind,what+' '+r.why+'.');return r.n};
+ const date=(v,what)=>{
+  if(!isDate(v))add('invalid',what+' is missing or not a real date.');
+  else if(v>today)add('review',what+' ('+v+') is in the future. This app accepts dates up to today; import it once the date arrives.');
+  return v;
+ };
+ extra(rec,fields,'');
+ if(typeof rec.id!=='string'||!rec.id)add('invalid','its ID is missing, so a repeat import couldn’t be detected.');
+ if(typeof rec.name!=='string'||!rec.name.trim())add('invalid','its name is missing.');
+ else if(rec.name.length>NAME_MAX)add('review','its name is longer than '+NAME_MAX+' characters. Shorten it in Version 1 first.');
+ const entry={id:LEGACY_ID+kind+'-'+rec.id,name:rec.name,date:date(rec.date,'its date')};
+ if(kind==='tx'){
+  if(!LEDGER_TYPES.includes(rec.type))add('invalid','its type is not Income, Expense or Transfer.');
+  entry.type=rec.type;entry.amount=amount(rec,'amount','its amount');
+ }else if(kind==='inv'){
+  entry.type=has(LEGACY_TYPES,rec.type)?LEGACY_TYPES[rec.type]:rec.type;
+  if(!INVEST_TYPES.includes(entry.type))add('review','its type is not one this app supports.');
+  else if(entry.type!==rec.type)notes.push('“'+rec.name+'” has the type “'+rec.type+'”, which this app doesn’t have. It is listed as “'+entry.type+'”, with the original type shown beside it.');
+  entry.cost=amount(rec,'cost','its cost',0);entry.value=amount(rec,'value','its value',0);
+ }else{
+  if(!DIRECTIONS.includes(rec.dir))add('invalid','it doesn’t say whether the money was lent or borrowed.');
+  entry.direction=rec.dir;entry.amount=amount(rec,'amount','its amount');entry.checked=0;entry.payments=[];
+  if(!Array.isArray(rec.reps))add('invalid','its repayment history is missing.');
+  else rec.reps.forEach((p,i)=>{
+   const what='repayment '+(i+1);
+   if(!isObj(p)){add('invalid',what+' is not a record.');return}
+   extra(p,['id','amount','date'],what+': ');
+   entry.payments.push({amount:amount(p,'amount',what+': the amount'),date:date(p.date,what+': the date')});
+  });
+  // V1 stores the last follow-up date. V2 stores how many 15-day cycles it covered: the same next reminder.
+  if(rec.fu!==null&&rec.fu!==undefined){
+   const before=issues.length;date(rec.fu,'its last follow-up date');
+   if(issues.length===before&&isDate(rec.date))entry.checked=Math.max(0,Math.floor((day(rec.fu)-day(rec.date))/15));
+  }
+ }
+ if(!issues.length)for(const e of recordErrors(key,entry,'V2 check'))add('review',e.replace(/^V2 check[:,] /,''));
+ return {key,entry,issues,notes};
+}
+// The details that make two entries look like the same one, whatever their IDs.
+const looksLike=(key,r)=>JSON.stringify([r.name.trim().toLowerCase(),r.type??r.direction,...(key==='invest'?[r.cost]:[r.date,r.amount])]);
+// The import record: which V1 entries were ever imported here, and each one's original V1 data. It is kept apart
+// from the main data, so the schema is unchanged. {version:1,entries:{<V2 id>: original V1 record, or null if unknown}}
+const noImports=()=>({version:1,entries:{}});
+// Returns the record, an empty one if none is stored, or null if it is damaged or from a newer version.
+function parseImportRecord(text){
+ if(text===null)return noImports();
+ const j=typeof text==='string'?parseJSON(text):null, r=j&&j.value;
+ return isObj(r)&&r.version===1&&isObj(r.entries)&&Object.values(r.entries).every(x=>x===null||isObj(x))?r:null;
+}
+// IDs of the records in d that came from V1.
+const importedIds=d=>Object.keys(LEGACY_KINDS).flatMap(kind=>d[LEGACY_KINDS[kind].key].filter(r=>r.id.startsWith(LEGACY_ID+kind+'-')).map(r=>r.id));
+// Adds IDs and originals to a record without replacing an original it already has. Returns null if nothing is new.
+function addImports(record,ids,originals=new Map()){
+ const entries={...record.entries};let changed=false;
+ for(const id of ids){
+  const known=has(entries,id), original=originals.get(id)??null;
+  if(!known||(entries[id]===null&&original!==null)){entries[id]=original;changed=true}
+ }
+ return changed?{version:1,entries}:null;
+}
+// Builds the full import plan from V1's saved text and the current V2 data. Neither is modified.
+// past holds the IDs imported before. One that is no longer in the data was removed on purpose, so it is
+// listed in removed instead of being offered again, unless includeRemoved is set.
+// ready/already/removed/held list every V1 record exactly once; next is the complete dataset to save.
+function planLegacyImport(text,d,today,currencyFixed=currencyLocked(d),past=new Set(),includeRemoved=false){
+ const plan={errors:[],total:0,currency:null,change:false,blocked:'',ready:[],already:[],removed:[],held:[],notes:[],next:null};
+ const j=typeof text==='string'?parseJSON(text):null;
+ if(!j){plan.errors.push('The Version 1 data isn’t valid JSON. It may be damaged or incomplete.');return plan}
+ const mine=isObj(j.value)?j.value.mine:null;
+ if(!isObj(mine)){plan.errors.push('The Version 1 data has no “My data” workspace.');return plan}
+ for(const kind of Object.keys(LEGACY_KINDS))if(!Array.isArray(mine[kind]))plan.errors.push('The Version 1 list “'+kind+'” is missing or damaged.');
+ for(const k of Object.keys(mine))if(k!=='cur'&&!has(LEGACY_KINDS,k))plan.errors.push('“'+k+'” is not a Version 1 field, so its meaning is unknown.');
+ if(typeof mine.cur!=='string'||!mine.cur)plan.errors.push('The Version 1 workspace currency is missing. It can’t be guessed.');
+ if(plan.errors.length)return plan;
+ plan.currency=mine.cur;
+ for(const kind of Object.keys(LEGACY_KINDS))plan.total+=mine[kind].length;
+ const supported=CURRENCIES.includes(mine.cur)&&has(MINOR_DIGITS,mine.cur);
+ plan.change=supported&&mine.cur!==d.settings.currency;
+ let categories=0, transfers=0;
+ if(supported)for(const [kind,{key,label}] of Object.entries(LEGACY_KINDS)){
+  const count=new Map(), cur=key==='ledger'?currencyOf(d):()=>d.settings.currency;
+  for(const r of mine[kind])if(isObj(r))count.set(r.id,(count.get(r.id)||0)+1);
+  const sourceIds=new Set([...count.keys()].map(x=>LEGACY_ID+kind+'-'+x));
+  const existing=new Map(d[key].map(r=>[r.id,r]));
+  const others=new Set(d[key].filter(r=>!sourceIds.has(r.id)&&cur(r)===mine.cur).map(r=>looksLike(key,r)));
+  mine[kind].forEach((rec,i)=>{
+   const r=legacyRecord(kind,rec,MINOR_DIGITS[mine.cur],today);
+   const name=isObj(rec)&&typeof rec.name==='string'?rec.name:'', where=label+' '+(i+1)+(name?' (“'+name+'”)':'');
+   if(isObj(rec)&&count.get(rec.id)>1)r.issues.push({kind:'review',text:'its ID is used by more than one Version 1 entry.'});
+   else if(r.entry&&existing.has(r.entry.id)){
+    const now=existing.get(r.entry.id), same=!r.issues.length&&Object.keys(r.entry).every(k=>JSON.stringify(now[k])===JSON.stringify(r.entry[k]));
+    plan.already.push({key,where,changed:!same,id:r.entry.id,source:rec});return;
+   }
+   if(!r.issues.length&&others.has(looksLike(key,r.entry)))r.issues.push({kind:'review',text:'an entry with the same details is already in your data. If it is a separate entry, add it by hand.'});
+   if(r.issues.length){plan.held.push({key,where,kind:r.issues.some(x=>x.kind==='invalid')?'invalid':'review',reasons:r.issues.map(x=>x.text)});return}
+   const again=past.has(r.entry.id);
+   if(again&&!includeRemoved){plan.removed.push({key,where});return}
+   plan.ready.push({key,where,entry:r.entry,source:rec,again});plan.notes.push(...r.notes);
+   if(kind==='tx'&&rec.cat!==undefined&&rec.cat!==null&&rec.cat!=='')categories++;
+   if(r.entry.type==='Transfer')transfers++;
+  });
+ }
+ if(transfers)plan.notes.push('Transfers ('+transfers+') name no accounts because Version 1 had none. They stay transfers and never count as income, expenses or account balances.');
+ if(categories)plan.notes.push('Categories aren’t supported here ('+categories+' transaction'+(categories===1?'':'s')+'). The originals are kept in this browser and shown beside each entry, but backups don’t include them.');
+ // Sample data is never imported, but V1 opens in sample mode, so real entries can end up there.
+ const sample=isObj(j.value.sample)?j.value.sample:{};
+ let samples=0;
+ for(const [kind,{key,label}] of Object.entries(LEGACY_KINDS))if(Array.isArray(sample[kind]))sample[kind].forEach((r,i)=>{
+  samples++;
+  if(isObj(r)&&typeof r.name==='string'&&!LEGACY_SAMPLE.includes(r.name))plan.held.push({key,where:'Sample-mode '+label.toLowerCase()+' '+(i+1)+' (“'+r.name+'”)',kind:'review',reasons:['it was added while Version 1 was showing sample data. If it is real, add it to “My data” in Version 1 or enter it here.']});
+ });
+ if(samples)plan.notes.push('Version 1’s sample data ('+samples+' entr'+(samples===1?'y':'ies')+') is not imported.');
+ if(!supported&&plan.total)plan.blocked='Version 1 is in '+mine.cur+', which this app doesn’t support. Nothing can be imported, because amounts are never converted or relabelled.';
+ else if(plan.change&&plan.ready.length&&currencyFixed)plan.blocked='Version 1 is in '+mine.cur+', but your data here is in '+d.settings.currency+' and has entries that depend on it. Amounts are never converted or relabelled, so nothing can be imported into this workspace.';
+ if(plan.blocked||!plan.ready.length)return plan;
+ const next={...d,settings:{...d.settings,currency:mine.cur}};
+ for(const key of COLLECTIONS)next[key]=[...d[key],...plan.ready.filter(r=>r.key===key).map(r=>r.entry)];
+ const errors=validateData(next);
+ if(errors.length)plan.blocked='The combined data failed its check, so nothing can be imported: '+errors[0];
+ else plan.next=next;
+ return plan;
+}
+
+if(typeof module!=='undefined')module.exports={SCHEMA_VERSION,CURRENCIES,ACCOUNT_TYPES,MAX_CENTS,BACKUP_FORMAT,MIGRATIONS,fresh,day,shift,localDay,cents,remaining,nextReminder,acknowledge,repay,summary,flags,recordErrors,validateData,migrate,parseData,exportBackup,parseBackup,salvage,removalProblem,removeRecord,restoreRecord,usesWorkspaceCurrency,recordCount,accountBalances,currencyOf,currencyLocked,accountTotals,recentAccountTransactions,saveRecord,setArchived,otherCurrencyCount,LEGACY_KEY,MINOR_DIGITS,legacyAmount,parseImportRecord,importedIds,addImports,planLegacyImport};

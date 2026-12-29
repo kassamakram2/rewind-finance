@@ -8,30 +8,53 @@ let personal=fresh(), demo=null, view='home', edit=null, seq=0, saveProblem='', 
 let load={locked:false,raw:null,errors:[],salvage:null};
 const undo={personal:[],demo:[]};
 const undoStack=()=>demo?undo.demo:undo.personal;
-// Writes a safety copy under a separate key. Returns false if the browser refused.
-function keepCopy(suffix,text,overwrite=true){
- try{const k=KEY+'-'+suffix;if(overwrite||localStorage.getItem(k)===null)localStorage.setItem(k,text);return true}catch{return false}
+// Writes a safety copy under a new key (KEY-prefix-timestamp), never over an existing copy.
+// Returns the new key, or false if the browser refused.
+function keepCopy(prefix,text){
+ try{
+  const base=KEY+'-'+prefix+'-'+Date.now();let k=base,n=1;
+  while(localStorage.getItem(k)!==null)k=base+'-'+(++n);
+  localStorage.setItem(k,text);return k;
+ }catch{return false}
 }
+// Older saved data is upgraded in memory only. Nothing is saved until its original text is safely
+// copied to KEY-original-v<N> (or, if a different copy is already there, a timestamped key).
+let original=null;
+function keepOriginal(){
+ if(!original)return true;
+ try{
+  const k=KEY+'-original-v'+original.from, have=localStorage.getItem(k);
+  if(have===null)localStorage.setItem(k,original.raw);
+  else if(have!==original.raw&&!keepCopy('original-v'+original.from,original.raw))return false;
+  original=null;return true;
+ }catch{return false}
+}
+const originalProblem=()=>'This browser wouldn’t store a copy of your version '+original.from+' data before upgrading it, so changes won’t be saved and your saved data stays as it was. Export a backup to keep any changes.';
 try{
  const raw=localStorage.getItem(KEY);
  if(raw!==null){
   const r=parseData(raw);
   if(r.errors.length)load={locked:true,raw,errors:r.errors,salvage:r.migrated?salvage(r.migrated):null};
-  else{personal=r.data;if(r.from<SCHEMA_VERSION)keepCopy('original-v'+r.from,raw,false)}
+  else{personal=r.data;if(r.from<SCHEMA_VERSION){original={from:r.from,raw};if(!keepOriginal())saveProblem=originalProblem()}}
  }
 }catch{load={locked:true,raw:null,errors:['This browser didn’t allow the app to read its saved data.'],salvage:null}}
 const data=()=>demo||personal;
 const locked=()=>!demo&&load.locked;
+// A deleted entry that Undo could restore, and that is implicitly in the workspace currency, holds the currency.
+const undoHoldsCurrency=()=>undoStack().some(e=>e.type==='delete'&&e.currency!==undefined);
+const currencyFixed=()=>locked()||currencyLocked(data())||undoHoldsCurrency();
 const today=()=>localDay();
 const id=()=>Date.now().toString(36)+'-'+(++seq).toString(36)+'-'+Math.random().toString(36).slice(2,8);
 const fmt=(n,currency=data().settings.currency)=>new Intl.NumberFormat('en-PK',{style:'currency',currency,currencyDisplay:'code',minimumFractionDigits:0,maximumFractionDigits:2}).format(n/100);
 const dateLabel=s=>new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(day(s)*DAY));
+// Every call re-checks from scratch, so saving resumes as soon as the problem is resolved.
 function persist(){
  if(demo)return true;
- if(load.locked||saveProblem)return false;
+ if(load.locked)return false;
+ if(!keepOriginal()){saveProblem=originalProblem();return false}
  const errors=validateData(personal);
- if(errors.length){saveProblem='A change failed the data check and was not saved: '+errors[0]+' Reload to return to your last saved data.';return false}
- try{localStorage.setItem(KEY,JSON.stringify(personal));return true}
+ if(errors.length){saveProblem='A change failed the data check and was not saved: '+errors[0]+' Undo or correct it to save again; reloading returns to your last saved data.';return false}
+ try{localStorage.setItem(KEY,JSON.stringify(personal));saveProblem='';return true}
  catch{saveProblem='This browser blocked local saving. Changes will be lost when you close or reload. Export a backup to keep them.';return false}
 }
 function storageMessage(){
@@ -43,7 +66,7 @@ function lockedNotice(){toast('Your saved data needs attention first. Use Backup
 function download(name,text,type){
  const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function nav(target){view=target;toast('');render()}
+function nav(target){view=target;legacy.report=null;toast('');render()}
 const titles={
  home:['Your money, in one place','See what you’ve invested, what’s changed, and who owes you.'],
  invest:['Investments','Track what you put in and what your holdings are worth now.'],
@@ -69,14 +92,14 @@ function overview(){
  const s=summary(data(),today()), sign=s.profit<0?'negative':s.profit>0?'positive':'';
  const rate=s.invested?' · '+(100*s.profit/s.invested).toFixed(1)+'%':'';
  const curr=data().settings.currency;
- const fixed=currencyLocked(data())||locked(), other=otherCurrencyCount(data(),today());
+ const fixed=currencyFixed(), other=otherCurrencyCount(data(),today());
  return '<div class="tiles">'+tile('Total invested',s.invested,'Cost of current holdings')+tile('Portfolio value',s.value,'Latest values you entered')+
  tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign)+tile('People owe you',s.owed,'Outstanding personal loans')+
  tile('You owe',s.owing,'Outstanding debts')+tile('Monthly income less expenses',s.incoming-s.outgoing,'Transfers excluded'+otherNote(other))+'</div><div class="cols">'+
  panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
  panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div>'+
- panel('Workspace currency',fixed?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency" style="width:auto;display:inline-block;margin:0">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>')+
- backupPanel();
+ panel('Workspace currency',fixed?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.'+(undoHoldsCurrency()&&!currencyLocked(data())?' Undo can still restore a deleted entry recorded in '+esc(curr)+', so the currency can’t change until you close the app.':'')+'</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency" style="width:auto;display:inline-block;margin:0">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>')+
+ backupPanel()+legacyPanel();
 }
 const problemList=(lines,limit=8)=>'<ul class="problems">'+lines.slice(0,limit).map(s=>'<li>'+esc(s)+'</li>').join('')+(lines.length>limit?'<li>…and '+(lines.length-limit)+' more.</li>':'')+'</ul>';
 function backupPanel(){
@@ -95,7 +118,7 @@ function investPage(){
  const all=data().invest;
  const rows=all.map(i=>{
   const pl=i.value-i.cost;
-  return '<div class="row"><div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(pl<0?'negative':'positive')+'">'+fmt(pl)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id))+controls('remove','Delete',attr('id',i.id),'secondary danger')+'</div></div>';
+  return '<div class="row"><div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+originalNote(i,'type','type')+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(pl<0?'negative':'positive')+'">'+fmt(pl)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id))+controls('remove','Delete',attr('id',i.id),'secondary danger')+'</div></div>';
  }).join('');
  return '<div class="cols">'+panel('Holdings',rows||blank('No holdings yet. Add what you paid and today’s estimated value.'),controls('add','Add investment','','primary'))+panel('Portfolio checks',alertRows())+'</div>';
 }
@@ -107,7 +130,7 @@ function txAccounts(r){
  if(r.from)return ' · '+accountName(r.from)+' → '+accountName(r.to);
  return r.type==='Transfer'&&data().accounts.length?' · no accounts (recorded before accounts)':'';
 }
-const txRow=(r,cur,actions)=>'<div class="row"><div><h3>'+esc(r.name)+'</h3><div class="muted">'+esc(r.type)+' · '+dateLabel(r.date)+txAccounts(r)+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></div>';
+const txRow=(r,cur,actions)=>'<div class="row"><div><h3>'+esc(r.name)+'</h3><div class="muted">'+esc(r.type)+' · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></div>';
 function ledgerPage(){
  const dataRows=[...data().ledger].sort((a,b)=>b.date.localeCompare(a.date));
  const s=summary(data(),today()), cur=currencyOf(data()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
@@ -267,7 +290,7 @@ $('fields').addEventListener('change',e=>{
  if(edit.view==='ledger'&&edit.kind==='record')$('acctFields').innerHTML=ledgerAccountFields(e.target.value,edit.row);
  if(edit.view==='accounts')$('openingLabel').textContent=openingLabel(e.target.value);
 });
-$('content').addEventListener('change',e=>{if(e.target.id==='currency'&&!locked()&&!currencyLocked(data())){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}});
+$('content').addEventListener('change',e=>{if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}});
 const unlocked=()=>({locked:false,raw:null,errors:[],salvage:null});
 const plural=(n,word)=>n+' '+word+(n===1?'':'s');
 // Import/restore outcomes are shown in the Overview's Backup & restore panel.
@@ -290,13 +313,13 @@ function importText(text){
  const when=r.exportedAt?' (exported '+dateLabel(r.exportedAt.slice(0,10))+')':'';
  if(!confirm('Replace '+current+' with '+plural(n,'record')+' from this backup'+when+'? A copy of your current data stays in this browser'+(load.locked?'':', and you can undo the import until you close the app')+'.')){toast('Import cancelled. Nothing was changed.');return false}
  const before=load.locked?load.raw:JSON.stringify(personal);
- if(before!==null&&!keepCopy(load.locked?'unreadable-'+Date.now():'before-import',before)){
+ if(before!==null&&!keepCopy(load.locked?'unreadable':'before-import',before)){
   report({ok:false,title:'Import cancelled. The browser wouldn’t store a safety copy of your current data, so nothing was changed.',lines:[]});return false;
  }
  const previous=load.locked?null:personal;
  personal=r.data;load=unlocked();
  undo.personal=previous?[{type:'import',previous}]:[];
- const saved=persist();
+ const saved=persist();if(saved)noteImported();
  importReport={ok:saved,title:saved?'Imported '+plural(n,'record')+'.':'Imported for this session, but the browser didn’t save it. See the notice above.',lines:[]};
  nav('home');toast(saved?'Backup imported.':'Backup imported but not saved.');
  return saved;
@@ -305,12 +328,122 @@ function keepValid(){
  const s=load.salvage;if(demo||!s)return;
  const n=recordCount(s.data),k=s.rejected.length;
  if(!confirm('Keep '+plural(n,'valid record')+' and set aside '+k+' that failed the check? A full copy of the saved data, including the set-aside records, will download now and also stay in this browser.'))return;
- if(!keepCopy('unreadable-'+Date.now(),load.raw)){toast('The browser wouldn’t store a safety copy, so nothing was changed.');return}
+ if(!keepCopy('unreadable',load.raw)){toast('The browser wouldn’t store a safety copy, so nothing was changed.');return}
  download('Financial-Regret-saved-data-'+today()+'.json',load.raw,'application/json');
  personal=s.data;load=unlocked();undo.personal=[];
  const saved=persist();
  importReport={ok:saved,title:'Kept '+plural(n,'record')+'. Set aside '+k+' (included in the downloaded file):',lines:s.rejected.flatMap(x=>x.errors)};
  view='home';render();toast(saved?'Valid records kept.':'Not saved. See the notice above.');
+}
+// ---- Import from the Version 1 app -----------------------------------------------
+// V1's saved data is only ever read. The preview is rebuilt on every render, and importing is refused if
+// either app's data has changed since the preview on screen.
+const legacy={open:false,again:false,shown:'',report:null,safety:null,originals:{}};
+const IMPORTED=KEY+'-v1-imported';
+// The record of past imports (see model.js), or null if it can't be read.
+function importRecord(){try{return parseImportRecord(localStorage.getItem(IMPORTED))}catch{return null}}
+// Records every V1 entry now in the data as imported. Runs on load and after each import, so the record repairs itself,
+// for example after a backup is restored. A damaged record is copied aside first. Returns false if it couldn't be stored.
+function noteImported(originals){
+ if(load.locked)return false;
+ try{
+  let r=importRecord();
+  if(!r){if(!keepCopy('v1-imported-unreadable',localStorage.getItem(IMPORTED)))return false;r=parseImportRecord(null)}
+  const next=addImports(r,importedIds(personal),originals);
+  if(next)localStorage.setItem(IMPORTED,JSON.stringify(next));
+  legacy.originals=(next||r).entries;return true;
+ }catch{return false}
+}
+// Undoing an import makes its entries available to import again.
+function forgetImported(ids){
+ const r=importRecord();if(!r)return;
+ for(const x of ids)delete r.entries[x];
+ try{localStorage.setItem(IMPORTED,JSON.stringify(r));legacy.originals=r.entries}catch{}
+}
+// On load: originals for entries imported before this record existed, taken from V1 only where both apps still agree.
+function missingOriginals(){
+ const r=importRecord(), known=r?r.entries:{}, found=new Map();
+ if(!load.locked&&importedIds(personal).some(x=>!known[x])){const plan=legacyPlan();if(plan)for(const a of plan.already)if(!a.changed)found.set(a.id,a.source)}
+ return found;
+}
+// Version 1 details this app has no field for, shown beside the entry.
+function originalNote(r,field,label){
+ const o=demo||!Object.prototype.hasOwnProperty.call(legacy.originals,r.id)?null:legacy.originals[r.id], v=o&&o[field];
+ return (typeof v==='string'||typeof v==='number')&&v!==''&&v!==r[field]?' · '+label+' in Version 1: '+esc(v):'';
+}
+function legacyPlan(){
+ let raw;try{raw=localStorage.getItem(LEGACY_KEY)}catch{return null}
+ return raw===null?null:planLegacyImport(raw,personal,today(),currencyFixed(),new Set(Object.keys(importRecord()?.entries||{})),legacy.again);
+}
+const entries=n=>n+(n===1?' entry':' entries');
+const heldLines=(plan,kind)=>plan.held.filter(h=>h.kind===kind).map(h=>h.where+': '+h.reasons.join(' '));
+function legacyPanel(){
+ if(demo)return '';
+ const plan=legacyPlan(), r=legacy.report, title='Import from Version 1';
+ const report=r?'<div class="'+(r.ok?'muted':'warn')+'" role="status"><strong>'+esc(r.title)+'</strong>'+(r.lines.length?problemList(r.lines,r.lines.length):'')+'</div>':'';
+ const text=s=>'<div class="muted">'+esc(s)+'</div>', warn=s=>'<div class="warn">'+esc(s)+'</div>';
+ legacy.shown=plan?JSON.stringify(plan):'';
+ if(!plan)return panel(title,text('No Version 1 data was found in this browser.')+report);
+ if(load.locked)return panel(title,text('Version 1 data was found. Resolve the problem with your saved data above before importing it.')+report);
+ if(plan.errors.length)return panel(title,warn('Version 1 data was found, but it can’t be read safely. Nothing was changed.')+problemList(plan.errors)+report);
+ if(!legacy.open)return panel(title,text('Version 1 data was found in this browser: '+entries(plan.total)+' in '+plan.currency+'. Preview it to see what can be imported. Nothing changes until you confirm.')+report,controls('legacyPreview','Preview import','','primary'));
+ const list=(heading,lines)=>lines.length?'<details><summary>'+esc(heading+': '+lines.length)+'</summary>'+problemList(lines,lines.length)+'</details>':text(heading+': 0');
+ const amounts=e=>(e.type||e.direction)+' · '+(e.cost===undefined?fmt(e.amount,plan.currency)+(e.payments&&e.payments.length?', '+fmt(paid(e),plan.currency)+' repaid':''):'cost '+fmt(e.cost,plan.currency)+', value '+fmt(e.value,plan.currency));
+ const changed=plan.already.filter(a=>a.changed).length, here=data().settings.currency;
+ const currency=plan.blocked?warn(plan.blocked):plan.change&&plan.ready.length?warn('Currency: Version 1 is in '+plan.currency+' and this workspace is in '+here+'. No entry depends on '+here+', so importing will change the workspace currency to '+plan.currency+'. No amounts are converted.'):text('Currency: '+plan.currency+(plan.change?'':', the same as this workspace')+'.');
+ return panel(title,list('Ready to import',plan.ready.map(x=>x.where+': '+amounts(x.entry)+' · '+dateLabel(x.entry.date)))+
+  text('Already imported: '+plan.already.length+(changed?' ('+changed+' now different in one of the apps; the version here is kept)':''))+
+  (plan.removed.length?list('Imported before and since removed here, not imported again',plan.removed.map(x=>x.where)):'')+
+  list('Needs review, not imported',heldLines(plan,'review'))+list('Invalid, not imported',heldLines(plan,'invalid'))+currency+
+  (plan.notes.length?problemList(plan.notes,plan.notes.length):'')+report,
+  '<div class="actions">'+controls('legacyCancel',plan.next?'Cancel':'Close')+(plan.removed.length?controls('legacyAgain','Include removed entries'):'')+(plan.next?controls('legacyImport',(plan.change?'Change to '+esc(plan.currency)+' and import ':'Import ')+entries(plan.ready.length),'','primary'):'')+'</div>');
+}
+// True if what's in memory is exactly what's saved, so an import can't overwrite changes from another tab.
+function savedIsCurrent(){
+ try{
+  const raw=localStorage.getItem(KEY);if(raw===null)return recordCount(personal)===0;
+  const r=parseData(raw);return !r.errors.length&&JSON.stringify(r.data)===JSON.stringify(personal);
+ }catch{return false}
+}
+// Stores a safety copy of the current data and reads it back. A retry with unchanged data reuses the copy.
+function legacySafetyCopy(text){
+ try{
+  if(!(legacy.safety&&localStorage.getItem(legacy.safety)===text))legacy.safety=keepCopy('before-v1-import',text)||null;
+  return legacy.safety!==null&&localStorage.getItem(legacy.safety)===text;
+ }catch{return false}
+}
+function importLegacy(){
+ const done=(ok,title,lines,message)=>{legacy.report={ok,title,lines};view='home';render();toast(message);return ok};
+ const stop=title=>done(false,title,[],'Import stopped. Your data wasn’t changed.');
+ const unsaved='Import stopped. Your data here doesn’t match what is saved in this browser. It may have changed in another tab, or not been saved. Reload the app and try again.';
+ if(demo||load.locked){lockedNotice();return false}
+ const plan=legacyPlan(), unchanged=()=>{const now=legacyPlan();return !!now&&JSON.stringify(now)===legacy.shown};
+ if(!legacy.open||!plan||!unchanged())return stop('Your data changed since the preview. Check the preview again before importing.');
+ if(!plan.next)return stop('There is nothing that can be imported.');
+ if(!savedIsCurrent())return stop(unsaved);
+ const previous=personal, before=JSON.stringify(previous), problem=saveProblem, n=plan.ready.length, again=plan.ready.filter(x=>x.again).length;
+ if(!legacySafetyCopy(before))return stop('Import stopped. The browser wouldn’t store a safety copy of your current data.');
+ if(!confirm('Add '+entries(n)+' from Version 1 to your '+plural(recordCount(previous),'current record')+'?'+(plan.change?' The workspace currency will change from '+previous.settings.currency+' to '+plan.currency+'; no amounts are converted.':'')+(again?' This includes '+entries(again)+' you imported before and later removed.':'')+(plan.held.length?' '+entries(plan.held.length)+' will not be imported; see the preview.':'')+' A safety copy of your current data is stored in this browser, your Version 1 data stays as it is, and you can undo the import until you close the app.')){toast('Import cancelled. Nothing was changed.');return false}
+ if(!unchanged())return stop('Your data changed since the preview. Check the preview again before importing.');
+ if(!savedIsCurrent())return stop(unsaved);
+ // The whole combined dataset is saved in one write, so the saved data is either the old or the new version.
+ let wrote=false, verified=false;
+ try{
+  personal=plan.next;wrote=persist();
+  if(wrote){const r=parseData(localStorage.getItem(KEY));verified=!r.errors.length&&JSON.stringify(r.data)===JSON.stringify(plan.next)}
+ }catch{}
+ if(!verified){
+  personal=previous;saveProblem=problem;
+  if(!wrote)return stop('Import stopped. The browser didn’t save the data, so nothing was imported.');
+  let restored=false;try{localStorage.setItem(KEY,before);restored=localStorage.getItem(KEY)===before}catch{}
+  if(restored)return stop('Import stopped. The saved data didn’t match what was imported, so your previous data was put back.');
+  return done(false,'The import failed its final check and the browser wouldn’t put your previous data back. Export a backup now. A safety copy is stored in this browser as '+legacy.safety+'.',[],'Import failed. See the report.');
+ }
+ // Undo gets its own copy: the imported data shares record objects with previous, and repayments change loans in place.
+ pushUndo({type:'import',previous:JSON.parse(before),after:JSON.stringify(personal),imported:plan.ready.filter(x=>!x.again).map(x=>x.entry.id)});
+ const noted=noteImported(new Map(plan.ready.map(x=>[x.entry.id,x.source])));
+ legacy.open=legacy.again=false;importReport=null;
+ return done(true,'Imported '+entries(n)+' from Version 1 and checked the saved result.'+(plan.already.length?' '+entries(plan.already.length)+' had already been imported.':'')+(noted?'':' The browser wouldn’t store the import record, so original categories and types won’t be shown, and entries you delete may be offered again.')+(plan.held.length?' Not imported:':''),[...heldLines(plan,'review'),...heldLines(plan,'invalid')],'Version 1 data imported.');
 }
 $('content').addEventListener('click',e=>{
  const b=e.target.closest('button[data-action]');if(!b)return;
@@ -320,6 +453,9 @@ $('content').addEventListener('click',e=>{
  if(action==='import'){$('importFile').click();return}
  if(action==='rawExport'){if(load.raw!==null){download('Financial-Regret-saved-data-'+today()+'.json',load.raw,'application/json');toast('Saved data downloaded.')}return}
  if(action==='salvage'){keepValid();return}
+ if(action==='legacyPreview'||action==='legacyCancel'){legacy.open=action==='legacyPreview';legacy.again=false;legacy.report=null;render();toast('');return}
+ if(action==='legacyAgain'){legacy.again=true;legacy.report=null;render();toast('');return}
+ if(action==='legacyImport'){importLegacy();return}
  if(locked()){lockedNotice();return}
  const key=['ack','calendar','payment','undo'].includes(action)?'loans':view;
  const row=data()[key]?.find(r=>r.id===rowId);
@@ -333,25 +469,35 @@ $('content').addEventListener('click',e=>{
   try{setArchived(data(),row.id,action==='archive')}catch(err){toast(err.message);return}
   const saved=persist();render();toast(!saved?'Not saved. See the notice above.':action==='archive'?'Account archived. Its history is kept.':'Account reactivated.');return;
  }
- if(key==='accounts'&&action==='remove'&&refsTo(data(),row.id).length){toast('This account has transactions, so it can’t be deleted. Archive it instead to keep its history.');return}
- if(action==='remove'&&confirm('Delete this entry'+(key==='loans'?' and its repayment history':'')+'?')){
-  pushUndo({type:'delete',...removeRecord(data(),key,row.id)});
+ if(action!=='remove')return;
+ const problem=removalProblem(data(),key,row.id);
+ if(problem){toast(problem);return}
+ if(confirm('Delete this entry'+(key==='loans'?' and its repayment history':'')+'?')){
+  try{pushUndo({type:'delete',...removeRecord(data(),key,row.id)})}catch(err){render();toast(err.message);return}
   const saved=persist();render();toast(saved?'Entry deleted.':'Deleted for this session only. See the notice above.');
  }
 });
 $('undo').onclick=()=>{
- const stack=undoStack(),last=stack.pop();if(!last)return;
- try{
-  if(last.type==='import')personal=last.previous;else restoreRecord(data(),last);
-  const saved=persist();importReport=null;render();
-  toast(!saved?'Restored for this session only. See the notice above.':last.type==='import'?'Import undone. Your previous data is back.':'Entry restored.');
- }catch(err){render();toast('Couldn’t undo: '+err.message)}
+ // The entry leaves the stack only after the restore succeeds, so a failed undo can be retried.
+ const stack=undoStack(),last=stack.at(-1);if(!last)return;
+ // Undoing a Version 1 import returns to the data before it, so entries changed since then need a warning and a copy.
+ if(last.after!==undefined&&JSON.stringify(personal)!==last.after){
+  if(!confirm('You’ve changed your data since the Version 1 import. Undoing it goes back to your data before the import, so those later changes will be lost too. A copy of your current data stays in this browser. Undo anyway?'))return;
+  if(!keepCopy('before-undo',JSON.stringify(personal))){toast('The browser wouldn’t store a safety copy, so nothing was undone.');return}
+ }
+ try{if(last.type==='import')personal=last.previous;else restoreRecord(data(),last)}
+ catch(err){render();toast('Couldn’t undo: '+err.message+' The deleted entry is kept, so you can try Undo again.');return}
+ stack.pop();
+ const saved=persist();if(saved&&last.imported)forgetImported(last.imported);
+ importReport=null;legacy.report=null;render();
+ toast(!saved?'Restored for this session only. See the notice above.':last.type==='import'?'Import undone. Your previous data is back.':'Entry restored.');
 };
 $('importFile').addEventListener('change',e=>{
  const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
  if(f.size>5000000){report({ok:false,title:'That file is too large to be a backup from this app. Nothing was changed.',lines:[]});return}
  f.text().then(importText,()=>{report({ok:false,title:'The file couldn’t be read. Nothing was changed.',lines:[]})});
 });
+noteImported(missingOriginals());
 render();
 window.addEventListener('focus',()=>{if(!$('editor').open)render()});
 let lastDay=today();

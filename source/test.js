@@ -32,15 +32,18 @@ test('concentration groups duplicate names; old values have their own check',()=
  const d=m.fresh();d.invest=[{name:'Fund A',value:40,date:'2026-11-01'},{name:'fund a',value:30,date:'2026-12-10'},{name:'Other',value:30,date:'2026-12-10'}];
  const f=m.flags(d,'2026-12-14');assert.match(f[0].body,/70\.0%/);assert.equal(f[1].title,'Values may be out of date');
 });
-// opts.storage replaces the localStorage mock (to simulate a blocked or full browser store).
+// App tests run against the built file with a fixed clock, so they don't depend on the real date.
+const BUILT=path.join(__dirname,'..','index.html'), NOW='2026-12-17T12:00:00';
+// opts.storage replaces the localStorage mock (to simulate a blocked or full browser store); opts.now sets the clock (local time).
 function boot(saved=new Map(),opts={}){
- const html=fs.readFileSync(path.join(__dirname,'..','Financial-Regret-Simulator-v2-Open-Me.html'),'utf8');
+ const html=fs.readFileSync(BUILT,'utf8');
  const js=html.match(/<script>([\s\S]+)<\/script>/)[1];
  const els=new Map(), nav={addEventListener(){}}, downloads=[], state={answer:true,confirms:[]};let calendar;
  function get(k){if(!els.has(k)){const events={};els.set(k,{events,addEventListener:(n,f)=>events[n]=f,showModal(){this.open=true},close(){this.open=false},click(){this.clicked=(this.clicked||0)+1}})}return els.get(k)}
  class MockFormData{constructor(values){this.values=values}entries(){return Object.entries(this.values)}}
  const storage=opts.storage||{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
  const ctx=vm.createContext({Intl,localStorage:storage,document:{getElementById:get,querySelector:()=>nav,querySelectorAll:()=>[],createElement:()=>({click(){downloads.push({name:this.download,text:calendar})}})},window:{addEventListener(){}},FormData:MockFormData,setInterval(){},setTimeout:f=>f(),confirm:msg=>{state.confirms.push(msg);return state.answer},Blob:class{constructor(parts){calendar=parts[0]}},URL:{createObjectURL:()=>'blob:mock',revokeObjectURL(){}}});
+ vm.runInContext('(()=>{const Real=Date, fixed=new Real('+JSON.stringify(opts.now||NOW)+').getTime();class Fixed extends Real{constructor(...a){a.length?super(...a):super(fixed)}static now(){return fixed}}globalThis.Date=Fixed})()',ctx);
  vm.runInContext(js,ctx);
  const run=expr=>vm.runInContext(expr,ctx);
  const click=(action,extra)=>get('content').events.click({target:{closest:()=>({dataset:{action,...extra}})}});
@@ -168,6 +171,8 @@ test('removed records restore to their original position with all their data',()
 
 // ---- App: undo -------------------------------------------------------------------
 const stored=h=>JSON.parse(h.saved.get(KEY));
+// The texts of every safety copy saved under KEY-prefix-<timestamp>.
+const copies=(saved,prefix)=>[...saved.entries()].filter(([k])=>k.startsWith(KEY+'-'+prefix+'-')).map(([,v])=>v);
 function seeded(extra){const saved=new Map([[KEY,JSON.stringify(valid())]]);return boot(saved,extra)}
 test('deleting an investment, transaction or loan can be undone and the restore is saved',()=>{
  const h=seeded();
@@ -210,7 +215,7 @@ test('import replaces only after confirmation, keeps a safety copy and can be un
  h.state.answer=false;assert.equal(h.run('importText')(backup),false);assert.equal(h.saved.get(KEY),mine);
  h.state.answer=true;assert.equal(h.run('importText')(backup),true);
  assert.match(h.state.confirms.at(-1),/Replace 1 current record with 4 records/);
- assert.deepEqual(stored(h),valid());assert.equal(h.saved.get(KEY+'-before-import'),mine);
+ assert.deepEqual(stored(h),valid());assert.deepEqual(copies(h.saved,'before-import'),[mine]);
  assert.equal(h.get('undo').textContent,'Undo import');h.get('undo').onclick();
  assert.equal(h.saved.get(KEY),mine);assert.equal(stored(h).ledger[0].amount,1234);
 });
@@ -537,4 +542,375 @@ test('account data survives an export and import through the app unchanged',()=>
  const b=boot();assert.equal(b.run('importText')(a.downloads.at(-1).text),true);
  assert.deepEqual(stored(b),accts());assert.match(b.state.confirms[0],/with 17 records/);
  b.click('go',{view:'accounts'});assert.match(b.html(),/Old wallet/);assert.match(b.html(),/USD ACCOUNTS/);
+});
+
+// ==== Fixes from the audit: build reliability and data safety =======================
+const src=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replace(/\r\n/g,'\n');
+test('H1: the built index.html contains exactly the current source files',()=>{
+ const html=fs.readFileSync(BUILT,'utf8');
+ assert.ok(html.startsWith('<!doctype html>'));assert.ok(html.endsWith('</script></body></html>'));
+ assert.equal(html.match(/<style>([\s\S]*)<\/style>/)[1],src('style.css'),'style.css changed: run python build.py');
+ assert.equal(html.match(/<\/head><body>([\s\S]*?)<script>/)[1],src('body.html'),'body.html changed: run python build.py');
+ assert.equal(html.match(/<script>([\s\S]*)<\/script>/)[1],src('model.js')+'\n'+src('ui.js'),'model.js or ui.js changed: run python build.py');
+ assert.match(src('build.py'),/'index\.html'/);assert.doesNotMatch(src('build.py')+src('README.md'),/Open-Me/);
+});
+test('M4: app tests use a fixed clock, so month totals don’t depend on the real date',()=>{
+ const dec=seededAccounts();assert.equal(dec.run('today()'),'2026-12-17');
+ dec.click('go',{view:'ledger'});assert.match(dec.html(),/1 in other currencies not included/);
+ const jan=seededAccounts({now:'2027-01-03T12:00:00'});assert.equal(jan.run('today()'),'2027-01-03');
+ jan.click('go',{view:'ledger'});assert.doesNotMatch(jan.html(),/other currencies not included/);
+ assert.match(jan.html(),/Income this month<\/span><strong class="">PKR\s+0</);
+});
+test('H2: deleting a transaction on an archived account is refused and changes nothing',()=>{
+ const d=accts(), before=JSON.stringify(d);
+ assert.match(m.removalProblem(d,'ledger','t9'),/archived account “Old wallet”.*Reactivate the account first/);
+ assert.throws(()=>m.removeRecord(d,'ledger','t9'),/archived account/);assert.equal(JSON.stringify(d),before);
+ assert.equal(m.removalProblem(d,'ledger','t1'),null);assert.equal(m.removalProblem(d,'ledger','nope'),'That entry no longer exists.');
+ m.setArchived(d,'a7',false);m.removeRecord(d,'ledger','t9');
+ assert.equal(d.ledger.some(r=>r.id==='t9'),false);assert.deepEqual(m.validateData(d),[]);
+});
+test('H2: the app refuses that deletion before asking, and saving carries on normally',()=>{
+ const h=seededAccounts(), before=h.saved.get(KEY), t=h.run('today()');h.click('go',{view:'ledger'});
+ h.click('remove',{id:'t9'});
+ assert.match(h.get('toast').textContent,/Reactivate the account first/);assert.equal(h.state.confirms.length,0);
+ assert.equal(h.saved.get(KEY),before);assert.equal(h.get('storage').hidden,true);assert.equal(h.get('undo').hidden,true);
+ h.click('add');h.submit({name:'Later',type:'Income',account:'a1',amount:'5',date:t});
+ assert.match(h.get('toast').textContent,/Entry saved/);assert.equal(stored(h).ledger.length,10);
+});
+test('H2: a failed save is not permanent; saving resumes once the problem is resolved',()=>{
+ let blocked=true;const saved=new Map();
+ const h=boot(saved,{storage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(blocked)throw Error('quota');saved.set(k,v)}}}), t=h.run('today()');
+ h.click('go',{view:'ledger'});h.click('add');h.submit({name:'A',type:'Income',amount:'1',date:t});
+ assert.match(h.get('storage').textContent,/blocked local saving/);assert.equal(saved.size,0);
+ blocked=false;h.click('add');h.submit({name:'B',type:'Income',amount:'2',date:t});
+ assert.equal(h.get('storage').hidden,true);assert.deepEqual(stored(h).ledger.map(r=>r.name),['A','B']);
+ // A change that fails the data check is not saved; once it is corrected, saving works again.
+ h.run('data().ledger[0].amount=1.5');assert.equal(h.run('persist()'),false);h.run('render()');
+ assert.match(h.get('storage').textContent,/failed the data check/);assert.equal(stored(h).ledger[0].amount,100);
+ h.run('data().ledger[0].amount=150');assert.equal(h.run('persist()'),true);h.run('render()');
+ assert.equal(h.get('storage').hidden,true);assert.equal(stored(h).ledger[0].amount,150);
+});
+test('H3: an undo entry is never restored under a different workspace currency',()=>{
+ const d=valid(), e=m.removeRecord(d,'invest','i1');assert.equal(e.currency,'USD');
+ d.settings.currency='PKR';assert.throws(()=>m.restoreRecord(d,e),/recorded in USD.*never converted/);assert.equal(d.invest.length,0);
+ d.settings.currency='USD';m.restoreRecord(d,e);assert.deepEqual(d,valid());
+ const a=accts();assert.equal(m.removeRecord(a,'ledger','t1').currency,undefined);assert.equal(m.removeRecord(a,'ledger','t6').currency,'PKR');
+ assert.equal(m.removeRecord(a,'accounts','a5').currency,undefined);
+});
+test('H3: the workspace currency stays fixed while Undo can restore an entry recorded in it',()=>{
+ const h=boot(new Map([[KEY,JSON.stringify({...m.fresh(),settings:{currency:'USD'},invest:valid().invest})]]));
+ h.click('go',{view:'invest'});h.click('remove',{id:'i1'});
+ h.click('go',{view:'home'});assert.doesNotMatch(h.html(),/id="currency"/);assert.match(h.html(),/Undo can still restore a deleted entry recorded in USD/);
+ h.get('content').events.change({target:{id:'currency',value:'PKR'}});assert.equal(stored(h).settings.currency,'USD');
+ h.get('undo').onclick();assert.equal(stored(h).settings.currency,'USD');assert.deepEqual(stored(h).invest,valid().invest);
+ // An entry with its own account currency doesn't hold the workspace currency.
+ const g=boot(new Map([[KEY,JSON.stringify({...m.fresh(),accounts:[acct('a','A','bank','EUR',0)],ledger:[{id:'t',name:'In',type:'Income',date:'2026-12-01',amount:1,account:'a'}]})]]));
+ g.click('go',{view:'ledger'});g.click('remove',{id:'t'});g.click('go',{view:'home'});assert.match(g.html(),/id="currency"/);
+ g.get('content').events.change({target:{id:'currency',value:'GBP'}});assert.equal(stored(g).settings.currency,'GBP');
+});
+test('M1: a failed undo keeps its entry, explains why, and works once the problem is fixed',()=>{
+ const start={...m.fresh(),accounts:[acct('a','A','bank','PKR',100000),acct('b','B','bank','PKR',0)],ledger:[{id:'x',name:'Bill',type:'Expense',date:'2026-12-01',amount:10000,account:'a'}]};
+ const h=boot(new Map([[KEY,JSON.stringify(start)]])), t=h.run('today()');
+ h.click('go',{view:'ledger'});h.click('remove',{id:'x'});
+ h.click('add');h.submit({name:'Move',type:'Transfer',from:'a',to:'b',amount:'1000',date:t});
+ h.click('go',{view:'accounts'});h.click('archive',{id:'a'});assert.equal(stored(h).accounts[0].archived,true);
+ h.get('undo').onclick();
+ assert.match(h.get('toast').textContent,/Couldn’t undo: .*archived account “A”.*Reactivate.*try Undo again/);
+ assert.equal(h.get('undo').hidden,false);assert.equal(h.run('undo.personal.length'),1);assert.equal(stored(h).ledger.some(r=>r.id==='x'),false);
+ h.click('reactivate',{id:'a'});h.get('undo').onclick();
+ assert.match(h.get('toast').textContent,/Entry restored/);assert.equal(stored(h).ledger.some(r=>r.id==='x'),true);assert.equal(h.get('undo').hidden,true);
+});
+test('M2: every import keeps its own safety copy; earlier copies are never overwritten',()=>{
+ const h=boot(new Map([[KEY+'-before-import','legacy copy']])), t=h.run('today()');
+ h.click('go',{view:'ledger'});h.click('add');h.submit({name:'ORIGINAL',type:'Income',amount:'1',date:t});
+ const mine=h.saved.get(KEY);
+ assert.equal(h.run('importText')(m.exportBackup({...valid(),ledger:[valid().ledger[0]]})),true);const first=h.saved.get(KEY);
+ assert.equal(h.run('importText')(m.exportBackup(valid())),true);
+ assert.deepEqual(copies(h.saved,'before-import'),[mine,first]);assert.equal(h.saved.get(KEY+'-before-import'),'legacy copy');
+ h.get('undo').onclick();assert.equal(h.saved.get(KEY),first);
+});
+test('L1: if the original-version copy can’t be stored, nothing is saved until it can',()=>{
+ const raw=JSON.stringify(v2()), saved=new Map([[KEY,raw]]);let refuse=true;
+ const h=boot(saved,{storage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(refuse&&k.includes('-original-'))throw Error('quota');saved.set(k,v)}}});
+ assert.equal(h.get('storage').hidden,false);assert.match(h.get('storage').textContent,/wouldn’t store a copy of your version 2 data/);
+ h.click('go',{view:'ledger'});h.click('remove',{id:'t2'});
+ assert.equal(saved.get(KEY),raw);assert.equal(saved.size,1);assert.match(h.get('toast').textContent,/this session only/);
+ refuse=false;h.click('remove',{id:'t1'});
+ assert.equal(saved.get(KEY+'-original-v2'),raw);assert.equal(stored(h).version,3);assert.deepEqual(stored(h).ledger,[]);assert.equal(h.get('storage').hidden,true);
+});
+test('L1: a different existing original copy is kept, and the new original is stored beside it',()=>{
+ const raw=JSON.stringify(v2()), saved=new Map([[KEY,raw],[KEY+'-original-v2','older']]);boot(saved);
+ assert.equal(saved.get(KEY+'-original-v2'),'older');assert.deepEqual(copies(saved,'original-v2'),[raw]);
+ const again=new Map([[KEY,raw],[KEY+'-original-v2',raw]]);boot(again);assert.equal(again.size,2);
+});
+test('backups and bare saved data from versions 1, 2 and 3 all import through the app',()=>{
+ for(const [name,data] of [['v1',v1()],['v2',v2()],['v3',valid()]]){
+  const file=JSON.stringify({format:m.BACKUP_FORMAT,formatVersion:1,exportedAt:'2026-12-01T00:00:00.000Z',data});
+  for(const text of [file,JSON.stringify(data)]){const h=boot();assert.equal(h.run('importText')(text),true,name);assert.deepEqual(stored(h),valid(),name)}
+ }
+ const a=boot();assert.equal(a.run('importText')(m.exportBackup(accts())),true);assert.deepEqual(stored(a),accts());
+});
+
+// ==== Import from the Version 1 app =================================================
+const V1KEY='frs-v1', TODAY='2026-12-17';
+const tx=(id,x={})=>({id,name:'Tx '+id,type:'Expense',cat:'Food',amount:12.34,date:'2026-12-02',...x});
+const inv=(id,x={})=>({id,name:'Inv '+id,type:'Fund',cost:1000.5,value:1200.75,date:'2026-12-01',...x});
+const lent=(id,x={})=>({id,name:'Loan '+id,dir:'lent',amount:20000,date:'2026-11-01',reps:[],fu:null,...x});
+const rep=(id,amount,date='2026-11-10')=>({id,amount,date});
+const old=(mine={},top={})=>JSON.stringify({mode:'mine',theme:'dark',sample:null,mine:{cur:'PKR',tx:[],inv:[],loans:[],...mine},...top});
+const full=()=>old({tx:[tx('a',{type:'Income',amount:90000}),tx('b'),tx('c',{type:'Transfer',amount:500})],inv:[inv('d')],loans:[lent('e',{reps:[rep('r1',5000),rep('r2',0.1,'2026-11-20')]})]});
+const plan=(text,d=m.fresh(),fixed)=>m.planLegacyImport(text,d,TODAY,fixed);
+const only=(mine,d)=>{const p=plan(old(mine),d);assert.equal(p.ready.length,0);assert.equal(p.next,null);assert.equal(p.held.length,1);return p.held[0]};
+// Opens the app with V1 data present. V1's key must never be written, so the mock refuses it.
+function legacyBoot(text,{data,setItem}={}){
+ const saved=new Map(text===undefined?[]:[[V1KEY,text]]);if(data)saved.set(KEY,JSON.stringify(data));
+ const h=boot(saved,{storage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{assert.notEqual(k,V1KEY,'V1 data must never be written');if(setItem)setItem(k,v,saved);saved.set(k,v)}}});
+ return h;
+}
+const migrateIn=h=>{h.click('legacyPreview');h.click('legacyImport')};
+
+test('V1: amounts become exact minor units by text, never by rounding or float arithmetic',()=>{
+ const ok=[[19.99,1999],[1.1,110],[0.07,7],[1.15,115],[8.2,820],[4.35,435],[1005.01,100501],[0.29,29],[90000,9000000],[9999999999.99,m.MAX_CENTS]];
+ for(const [v,n] of ok)assert.deepEqual(m.legacyAmount(v,2),{n});
+ for(let i=1;i<20000;i++)assert.equal(m.legacyAmount(Number((i/100).toFixed(2)),2).n,i);
+ for(const v of [0.1+0.2,1.005,49.99999999999999,1e-7,0.001])assert.equal(m.legacyAmount(v,2).kind,'review',String(v));
+ for(const v of [NaN,Infinity,-Infinity,null,undefined,'12.34',true,{},[5]])assert.deepEqual(m.legacyAmount(v,2),{kind:'invalid',why:'is not a valid number'});
+ for(const v of [1e10,9007199254740993,1e21,Number.MAX_VALUE])assert.match(m.legacyAmount(v,2).why,/too large/);
+ assert.match(m.legacyAmount(-5.25,2).why,/negative \(-5.25\)/);
+ assert.match(m.legacyAmount(0,2).why,/zero/);assert.deepEqual(m.legacyAmount(0,2,0),{n:0});assert.ok(Object.is(m.legacyAmount(-0,2,0).n,0));
+});
+test('V1: conversion follows the currency’s own precision, and every supported currency has one',()=>{
+ assert.deepEqual(m.legacyAmount(500,0),{n:500});assert.equal(m.legacyAmount(500.5,0).kind,'review');
+ assert.deepEqual(m.legacyAmount(1.234,3),{n:1234});assert.deepEqual(m.legacyAmount(1.5,3),{n:1500});assert.equal(m.legacyAmount(1.234,2).kind,'review');
+ assert.equal(m.legacyAmount(5,undefined).kind,'review');
+ assert.deepEqual(Object.keys(m.MINOR_DIGITS).sort(),[...m.CURRENCIES].sort());
+});
+test('V1: a valid dataset maps every field, and the source and V2 data are not modified',()=>{
+ const d=m.fresh(), before=JSON.stringify(d), p=plan(full(),d);
+ assert.deepEqual(p.errors,[]);assert.equal(p.blocked,'');assert.deepEqual(p.held,[]);assert.equal(p.total,5);assert.equal(p.ready.length,5);
+ assert.deepEqual(p.next,{version:3,settings:{currency:'PKR'},accounts:[],
+  invest:[{id:'frsv1-inv-d',name:'Inv d',type:'Fund',date:'2026-12-01',cost:100050,value:120075}],
+  ledger:[{id:'frsv1-tx-a',name:'Tx a',type:'Income',date:'2026-12-02',amount:9000000},{id:'frsv1-tx-b',name:'Tx b',type:'Expense',date:'2026-12-02',amount:1234},{id:'frsv1-tx-c',name:'Tx c',type:'Transfer',date:'2026-12-02',amount:50000}],
+  loans:[{id:'frsv1-loans-e',name:'Loan e',direction:'lent',date:'2026-11-01',amount:2000000,checked:0,payments:[{amount:500000,date:'2026-11-10'},{amount:10,date:'2026-11-20'}]}]});
+ assert.deepEqual(m.validateData(p.next),[]);assert.equal(JSON.stringify(d),before);
+ assert.match(p.notes.join(' '),/Categories aren’t supported here/);
+});
+test('V1: legacy transfers stay account-less transfers and never count as income, expense or balance',()=>{
+ const p=plan(full(),accts()), t=p.next.ledger.find(r=>r.id==='frsv1-tx-c');
+ assert.equal(t.type,'Transfer');for(const k of ['account','from','to'])assert.equal(k in t,false);
+ assert.deepEqual(balances(p.next),EXPECTED);assert.equal(p.next.accounts.length,accts().accounts.length);
+ assert.equal(m.summary(p.next,TODAY).outgoing-m.summary(accts(),TODAY).outgoing,1234);
+ assert.match(p.notes.join(' '),/Transfers \(1\) name no accounts/);
+ // V2's own rule for new transfers is unchanged.
+ assert.throws(()=>m.saveRecord(m.fresh(),'ledger',{id:'n',name:'New',type:'Transfer',date:'2026-12-02',amount:1}),/Choose the account/);
+});
+test('V1: empty, malformed or incomplete source data imports nothing and says why',()=>{
+ const e=plan(old());assert.deepEqual([e.errors,e.total,e.next,e.blocked],[[],0,null,'']);
+ for(const text of ['','{"mine":','not json'])assert.match(plan(text).errors[0],/isn’t valid JSON/);
+ for(const text of ['null','[]','5','{}','{"mine":null}','{"mine":[]}'])assert.match(plan(text).errors[0],/no “My data” workspace/);
+ assert.match(plan(old({tx:undefined})).errors.join(),/“tx” is missing/);assert.match(plan(old({loans:{}})).errors.join(),/“loans” is missing/);
+ assert.match(plan(old({cur:undefined})).errors.join(),/currency is missing/);assert.match(plan(old({extra:[]})).errors.join(),/“extra” is not a Version 1 field/);
+});
+test('V1: records with missing, invalid or unknown fields are held with a reason, never repaired',()=>{
+ const without=(o,k)=>{const c={...o};delete c[k];return c};
+ for(const [r,re] of [[without(tx('a'),'id'),/ID is missing/],[without(tx('a'),'name'),/name is missing/],[tx('a',{name:'  '}),/name is missing/],[without(tx('a'),'amount'),/amount is not a valid number/],
+  [without(tx('a'),'date'),/date is missing/],[tx('a',{date:'2026-02-30'}),/not a real date/],[tx('a',{date:'17/12/2026'}),/not a real date/],[tx('a',{type:'Gift'}),/type is not/],[tx('a',{amount:-5}),/negative/],[tx('a',{amount:0}),/zero/],
+  [tx('a',{amount:'5'}),/not a valid number/],['oops',/not a record/],[null,/not a record/]]){const h=only({tx:[r]});assert.equal(h.kind,'invalid');assert.match(h.reasons.join(),re)}
+ for(const [r,re] of [[tx('a',{amount:1.005}),/1.005.*not rounded/],[tx('a',{date:'2026-12-18'}),/in the future/],[tx('a',{name:'x'.repeat(71)}),/longer than 70/],[tx('a',{note:'hi'}),/“note”/],[tx('x'.repeat(100),{name:'Long id'}),/“id” must be/]]){
+  const h=only({tx:[r]});assert.equal(h.kind,'review');assert.match(h.reasons.join(),re)}
+ const p=plan(old({tx:[tx('ok'),tx('bad',{amount:0.1+0.2})]}));assert.equal(p.ready.length,1);assert.equal(p.held.length,1);assert.equal(p.total,2);
+});
+test('V1: investments keep cost, value and valuation date; missing types become Other and are disclosed',()=>{
+ const p=plan(old({inv:[inv('g',{name:'Coins',type:'Gold'}),inv('s',{type:'Savings scheme'}),inv('z',{value:0}),inv('q',{type:'Rocket'}),inv('n',{cost:-1})]}));
+ assert.deepEqual(p.next.invest.map(i=>[i.type,i.cost,i.value,i.date]),[['Other',100050,120075,'2026-12-01'],['Other',100050,120075,'2026-12-01'],['Fund',100050,0,'2026-12-01']]);
+ assert.match(p.notes.join(' '),/“Coins” has the type “Gold”.*listed as “Other”/);
+ assert.deepEqual(p.held.map(h=>h.kind),['review','invalid']);
+});
+test('V1: loans keep direction, balance and full repayment history, including fully repaid ones',()=>{
+ const p=plan(old({loans:[lent('p',{reps:[rep('1',5000.25),rep('2',4999.75)]}),lent('f',{dir:'borrowed',amount:0.3,reps:[rep('1',0.1),rep('2',0.2)]})]}));
+ const [a,b]=p.next.loans;assert.equal(m.remaining(a),1000000);assert.equal(a.payments.length,2);
+ assert.equal(b.direction,'borrowed');assert.equal(m.remaining(b),0);assert.equal(m.nextReminder(b),null);
+});
+test('V1: a loan with any repayment problem is held whole, never partly imported',()=>{
+ for(const [x,re] of [[{reps:[rep('1',20000),rep('2',0.01)]},/more than the loan amount/],[{reps:[rep('1',5),rep('2',0.1+0.2)]},/repayment 2: the amount.*not rounded/],[{reps:[rep('1',5,'2026-10-01')]},/dated before the loan/],
+  [{reps:[rep('1',5,'2027-01-01')]},/in the future/],[{reps:[rep('1',5,'bad')]},/not a real date/],[{reps:[rep('1',-5)]},/negative/],[{reps:['x']},/not a record/],[{reps:undefined},/history is missing/],
+  [{reps:[{...rep('1',5),note:'cash'}]},/“note”/],[{dir:'gift'},/lent or borrowed/],[{fu:'soon'},/follow-up date/],[{fu:'2027-01-01'},/follow-up date.*future/]])assert.match(only({loans:[lent('a',x)]}).reasons.join(),re);
+});
+test('V1: the last follow-up date gives the same next 15-day reminder as V1 showed',()=>{
+ // V1's own rule: the first 15-day step after the later of the loan date and the last follow-up.
+ const v1Next=(start,fu)=>{const after=fu&&fu>start?fu:start;let k=1;while(m.shift(start,15*k)<=after)k++;return m.shift(start,15*k)};
+ for(let i=-3;i<=46;i++){const fu=m.shift('2026-11-01',i);const l=plan(old({loans:[lent('a',{fu})]})).next.loans[0];assert.equal(m.nextReminder(l),v1Next('2026-11-01',fu),fu)}
+ assert.equal(m.nextReminder(plan(old({loans:[lent('a')]})).next.loans[0]),'2026-11-16');
+});
+test('V1: currency conflicts block or need an explicit change; amounts are never relabelled',()=>{
+ const usd=old({cur:'USD',tx:[tx('a')]});
+ const free=plan(usd);assert.equal(free.change,true);assert.equal(free.next.settings.currency,'USD');assert.equal(free.next.ledger[0].amount,1234);
+ const used=plan(old({tx:[tx('a')]}),valid());assert.match(used.blocked,/is in PKR, but your data here is in USD/);assert.equal(used.next,null);
+ assert.match(plan(usd,m.fresh(),true).blocked,/never converted or relabelled/); // held by Undo
+ for(const cur of ['SAR','INR','XYZ','constructor']){const p=plan(old({cur,tx:[tx('a')]}));assert.match(p.blocked,/doesn’t support/);assert.equal(p.ready.length,0);assert.equal(p.next,null)}
+ assert.equal(plan(old({cur:'USD'}),accts()).blocked,'');
+});
+test('V1: stable IDs stop repeat imports, and look-alikes or shared IDs go to review',()=>{
+ const first=plan(full()).next, again=plan(full(),first);
+ assert.equal(again.ready.length,0);assert.equal(again.already.length,5);assert.ok(again.already.every(a=>!a.changed));assert.equal(again.next,null);
+ const more=JSON.parse(full());more.mine.tx.push(tx('new'));more.mine.tx[1].amount=99;
+ const p=plan(JSON.stringify(more),first);assert.deepEqual(p.ready.map(r=>r.entry.id),['frsv1-tx-new']);assert.equal(p.already.filter(a=>a.changed).length,1);
+ assert.equal(p.next.ledger.find(r=>r.id==='frsv1-tx-b').amount,1234);
+ // Typed into V2 by hand earlier: same details, different ID.
+ const hand={...m.fresh(),ledger:[{id:'x',name:'tx A',type:'Expense',date:'2026-12-02',amount:1234}]};
+ assert.match(plan(old({tx:[tx('a')]}),hand).held[0].reasons.join(),/already in your data/);
+ // Two genuinely separate V1 entries with equal details are both kept.
+ assert.equal(plan(old({tx:[tx('a',{name:'Tea'}),tx('b',{name:'Tea'})]})).ready.length,2);
+ assert.equal(plan(old({tx:[tx('a'),tx('a',{amount:5})]})).held.length,2);
+});
+test('V1: existing V2 records are kept exactly, with imports added after them',()=>{
+ const p=plan(full(),accts());
+ for(const k of ['accounts','invest','ledger','loans'])assert.deepEqual(p.next[k].slice(0,accts()[k].length),accts()[k]);
+ const big={...m.fresh(),ledger:Array.from({length:9007},(_,i)=>({id:'t'+i,name:'Big',type:'Income',date:'2026-12-01',amount:m.MAX_CENTS}))};
+ assert.match(plan(old({tx:[tx('a',{amount:9999999999})]}),big).blocked,/combined data failed its check/);
+});
+test('V1: sample data is not imported, but own entries added in sample mode are reported',()=>{
+ const sample={cur:'PKR',tx:[tx('s',{name:'Groceries'}),tx('o',{name:'My real rent'})],inv:[],loans:[]};
+ const p=plan(old({tx:[tx('a')]},{sample}));
+ assert.deepEqual(p.next.ledger.map(r=>r.id),['frsv1-tx-a']);assert.equal(p.held.length,1);assert.match(p.held[0].where,/My real rent/);
+ assert.match(p.notes.join(' '),/sample data \(2 entries\) is not imported/);
+});
+test('V1 app flow: preview changes nothing; cancel and decline import nothing; confirm imports and verifies',()=>{
+ const text=full(), h=legacyBoot(text,{data:accts()}), before=h.saved.get(KEY);
+ assert.match(h.html(),/Version 1 data was found in this browser: 5 entries in PKR/);assert.doesNotMatch(h.html(),/data-action="legacyImport"/);
+ h.click('legacyImport');assert.equal(h.saved.size,2);
+ h.click('legacyPreview');assert.match(h.html(),/Ready to import: 5/);assert.match(h.html(),/Needs review, not imported: 0/);assert.match(h.html(),/the same as this workspace/);assert.equal(h.saved.size,2);
+ h.click('legacyCancel');assert.doesNotMatch(h.html(),/Ready to import/);assert.equal(h.saved.size,2);
+ h.state.answer=false;migrateIn(h);assert.equal(h.saved.get(KEY),before);assert.match(h.get('toast').textContent,/cancelled/);
+ h.state.answer=true;h.click('legacyImport');
+ assert.match(h.state.confirms.at(-1),/Add 5 entries from Version 1 to your 17 current records\?/);
+ assert.deepEqual(copies(h.saved,'before-v1-import'),[before]); // the declined attempt's copy is reused
+ assert.deepEqual(stored(h),plan(text,accts()).next);assert.equal(h.saved.get(V1KEY),text);
+ assert.match(h.html(),/Imported 5 entries from Version 1 and checked the saved result/);
+ h.click('legacyPreview');assert.match(h.html(),/Already imported: 5/);assert.doesNotMatch(h.html(),/data-action="legacyImport"/);
+ const now=h.saved.get(KEY), n=h.state.confirms.length;h.click('legacyImport');assert.equal(h.saved.get(KEY),now);assert.equal(h.state.confirms.length,n);
+ const reopened=boot(h.saved);migrateIn(reopened);assert.equal(h.saved.get(KEY),now);
+});
+test('V1 app flow: undo restores the previous data, and warns before losing later changes',()=>{
+ const h=legacyBoot(full(),{data:accts()}), before=h.saved.get(KEY);
+ migrateIn(h);h.get('undo').onclick();assert.equal(h.saved.get(KEY),before);
+ migrateIn(h);h.click('go',{view:'ledger'});h.click('add');h.submit({name:'Later',type:'Income',amount:'1',date:TODAY});const later=h.saved.get(KEY);
+ h.state.answer=false;h.get('undo').onclick();assert.equal(h.saved.get(KEY),later);assert.match(h.state.confirms.at(-1),/later changes will be lost/);
+ h.state.answer=true;h.get('undo').onclick();assert.equal(h.saved.get(KEY),before);assert.deepEqual(copies(h.saved,'before-undo'),[later]);
+});
+test('V1 app flow: a currency change is explicit, and a conflicting workspace can’t import',()=>{
+ const h=legacyBoot(old({cur:'USD',tx:[tx('a')]}));h.click('legacyPreview');
+ assert.match(h.html(),/Change to USD and import 1 entry/);h.click('legacyImport');
+ assert.match(h.state.confirms[0],/currency will change from PKR to USD; no amounts are converted/);assert.equal(stored(h).settings.currency,'USD');assert.equal(stored(h).ledger[0].amount,1234);
+ h.get('undo').onclick();assert.equal(stored(h).settings.currency,'PKR');
+ const c=legacyBoot(full(),{data:valid()}), before=c.saved.get(KEY);migrateIn(c);
+ assert.match(c.html(),/your data here is in USD/);assert.equal(c.saved.get(KEY),before);assert.equal(c.saved.size,2);assert.equal(c.state.confirms.length,0);
+});
+test('V1 app flow: if the safety copy or the save fails, nothing is imported',()=>{
+ for(const [refused,re,asked] of [[k=>k.includes('before-v1-import'),/wouldn’t store a safety copy/,0],[k=>k===KEY,/didn’t save the data, so nothing was imported/,1]]){
+  let on=true;const h=legacyBoot(full(),{data:accts(),setItem:k=>{if(on&&refused(k))throw Error('quota')}}), before=h.saved.get(KEY);
+  migrateIn(h);assert.match(h.html(),re);assert.equal(h.state.confirms.length,asked);
+  assert.equal(h.saved.get(KEY),before);assert.equal(h.run('JSON.stringify(personal)'),before);assert.equal(h.get('undo').hidden,true);assert.equal(h.get('storage').hidden,true);
+  on=false;h.click('legacyImport');assert.equal(stored(h).ledger.length,accts().ledger.length+3); // retry succeeds once
+ }
+});
+test('V1 app flow: a save that doesn’t read back correctly is rolled back',()=>{
+ const saved=new Map([[V1KEY,full()],[KEY,JSON.stringify(accts())]]), before=saved.get(KEY);let corrupt=true;
+ const h=boot(saved,{storage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(k===KEY&&corrupt){corrupt=false;v=v.slice(0,100)}saved.set(k,v)}}});
+ migrateIn(h);assert.match(h.html(),/previous data was put back/);assert.equal(saved.get(KEY),before);assert.equal(h.run('JSON.stringify(personal)'),before);
+ const broken=new Map([[V1KEY,full()],[KEY,before]]);
+ const b=boot(broken,{storage:{getItem:k=>broken.get(k)??null,setItem:(k,v)=>broken.set(k,k===KEY?'damaged':v)}});
+ migrateIn(b);assert.match(b.html(),/Export a backup now/);assert.deepEqual(copies(broken,'before-v1-import'),[before]);
+});
+test('V1 app flow: an interruption leaves the complete old data, and importing again works',()=>{
+ let on=true;const h=legacyBoot(full(),{data:accts(),setItem:k=>{if(on&&k===KEY)throw Error('tab closed')}}), before=h.saved.get(KEY);
+ migrateIn(h);on=false;assert.equal(h.saved.get(KEY),before);
+ const r=boot(h.saved);migrateIn(r);assert.equal(stored(r).ledger.length,accts().ledger.length+3);assert.equal(r.saved.get(V1KEY),full());
+});
+test('V1 app flow: changes made elsewhere since the preview stop the import',()=>{
+ const h=legacyBoot(full(),{data:accts()});h.click('legacyPreview');
+ const other=accts();other.ledger.pop();h.saved.set(KEY,JSON.stringify(other));h.click('legacyImport');
+ assert.match(h.html(),/may have changed in another tab/);assert.deepEqual(stored(h),other);
+ const g=legacyBoot(full());g.click('legacyPreview');g.saved.set(V1KEY,old({tx:[tx('z')]}));g.click('legacyImport');
+ assert.match(g.html(),/changed since the preview/);assert.equal(g.saved.has(KEY),false);
+});
+test('V1 app flow: damaged V1 data, damaged V2 data, sample mode and hostile text are all safe',()=>{
+ const bad=legacyBoot('{"mine":');assert.match(bad.html(),/can’t be read safely/);migrateIn(bad);assert.equal(bad.saved.size,1);assert.equal(bad.saved.get(V1KEY),'{"mine":');
+ const saved=new Map([[V1KEY,full()],[KEY,'corrupt']]), l=boot(saved);migrateIn(l);assert.equal(saved.get(KEY),'corrupt');assert.equal(saved.size,2);
+ const s=legacyBoot(full());s.get('demo').onclick();assert.doesNotMatch(s.html(),/Import from Version 1/);migrateIn(s);assert.equal(s.saved.size,1);
+ const x=legacyBoot(old({cur:'PKR',tx:[tx('a',{name:'<img src=x>'}),tx('b',{name:'<img src=y>',amount:-1})]},{sample:{tx:[{name:'<img src=z>'}]}}));x.click('legacyPreview');assert.doesNotMatch(x.html(),/<img/);
+ const c=legacyBoot(old({cur:'<img src=x>',tx:[tx('a')]}));c.click('legacyPreview');assert.doesNotMatch(c.html(),/<img/);
+ assert.match(boot().html(),/No Version 1 data was found/);
+});
+test('V1 app flow: imported data is saved, exported and re-imported by the existing backup features',()=>{
+ const h=legacyBoot(full());migrateIn(h);h.click('export');
+ const other=legacyBoot(full());assert.equal(other.run('importText')(h.downloads.at(-1).text),true);assert.deepEqual(stored(other),stored(h));
+ other.click('legacyPreview');assert.match(other.html(),/Already imported: 5/); // duplicate protection travels with the backup
+});
+test('V1 app flow: undo returns existing loans exactly as they were, even after later repayments and follow-ups',()=>{
+ const h=legacyBoot(full(),{data:{...m.fresh(),loans:[{id:'mine',name:'Old loan',direction:'lent',date:'2026-11-01',amount:100000,checked:0,payments:[{amount:1000,date:'2026-11-05'}]}]}}), before=h.saved.get(KEY);
+ migrateIn(h);h.click('go',{view:'loans'});
+ h.click('payment',{id:'mine'});h.submit({amount:'100',date:TODAY});h.click('ack',{id:'mine'});const later=h.saved.get(KEY);
+ assert.equal(stored(h).loans[0].payments.length,2);assert.equal(stored(h).loans[0].checked,3);
+ h.get('undo').onclick();
+ assert.equal(h.saved.get(KEY),before);assert.deepEqual(copies(h.saved,'before-undo'),[later]);
+});
+test('V1: every category left behind is counted, whatever its form',()=>{
+ assert.match(plan(old({tx:[tx('a'),tx('b',{cat:5}),tx('c',{cat:''})]})).notes.join(' '),/\(2 transactions\)/);
+});
+
+// ==== Phase 1 final audit ============================================================
+const IMPORTED=KEY+'-v1-imported';
+const record=h=>JSON.parse(h.saved.get(IMPORTED)).entries;
+const gone=h=>{h.click('go',{view:'ledger'});h.click('remove',{id:'frsv1-tx-b'});h.click('go',{view:'home'})};
+test('Undo: each successful import registers exactly one entry; failed or declined imports register none',()=>{
+ const h=legacyBoot(full(),{data:accts()}), size=()=>h.run('undo.personal.length');
+ h.state.answer=false;migrateIn(h);assert.equal(size(),0);
+ h.state.answer=true;h.click('legacyImport');assert.equal(size(),1);h.click('legacyImport');assert.equal(size(),1);
+ h.get('undo').onclick();assert.equal(size(),0);assert.equal(h.get('undo').hidden,true);assert.deepEqual(stored(h),accts());
+ h.get('undo').onclick();assert.deepEqual(stored(h),accts()); // nothing left to undo
+ for(const refused of ['before-v1-import',null]){
+  const f=legacyBoot(full(),{data:accts(),setItem:k=>{if(refused?k.includes(refused):k===KEY)throw Error('quota')}});
+  migrateIn(f);assert.equal(f.run('undo.personal.length'),0);assert.equal(f.saved.has(IMPORTED),false);
+ }
+});
+test('Undo: a failed final check registers no undo entry and no import record',()=>{
+ const saved=new Map([[V1KEY,full()],[KEY,JSON.stringify(accts())]]);let corrupt=true;
+ const h=boot(saved,{storage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>{if(k===KEY&&corrupt){corrupt=false;v='{}'}saved.set(k,v)}}});
+ migrateIn(h);assert.equal(h.run('undo.personal.length'),0);assert.equal(saved.has(IMPORTED),false);assert.deepEqual(stored(h),accts());
+});
+test('Import record: a deleted import is not offered again, even after reopening, unless explicitly included',()=>{
+ const h=legacyBoot(full());migrateIn(h);assert.equal(Object.keys(record(h)).length,5);gone(h);
+ const r=boot(h.saved);r.click('legacyPreview');
+ assert.match(r.html(),/Imported before and since removed here, not imported again: 1/);assert.match(r.html(),/Ready to import: 0/);assert.doesNotMatch(r.html(),/data-action="legacyImport"/);
+ r.click('legacyImport');assert.equal(stored(r).ledger.length,2);
+ r.click('legacyAgain');assert.match(r.html(),/Ready to import: 1/);assert.equal(stored(r).ledger.length,2);
+ r.click('legacyImport');assert.match(r.state.confirms.at(-1),/1 entry you imported before and later removed/);assert.equal(stored(r).ledger.length,3);
+ r.get('undo').onclick();r.click('legacyPreview');assert.match(r.html(),/not imported again: 1/); // still protected after undo
+});
+test('Import record: undoing an import, across earlier deletions, makes its entries importable again',()=>{
+ const h=legacyBoot(full());migrateIn(h);gone(h);h.get('undo').onclick();h.get('undo').onclick();
+ assert.deepEqual(record(h),{});h.click('legacyPreview');assert.match(h.html(),/Ready to import: 5/);
+});
+test('Import record: rebuilt on load for earlier imports and after a backup is restored elsewhere',()=>{
+ const h=legacyBoot(full());migrateIn(h);h.saved.delete(IMPORTED);
+ const r=boot(h.saved);assert.equal(Object.keys(record(r)).length,5);assert.equal(record(r)['frsv1-tx-b'].cat,'Food');
+ const other=legacyBoot(full());other.run('importText')(m.exportBackup(stored(h)));gone(other);
+ other.click('legacyPreview');assert.match(other.html(),/not imported again: 1/);
+});
+test('Import record: a damaged one is kept aside, and one that can’t be stored is reported without blocking the import',()=>{
+ for(const bad of ['nope','{"version":2,"entries":{}}','{"version":1,"entries":{"a":5}}']){
+  const h=legacyBoot(full());migrateIn(h);h.saved.set(IMPORTED,bad);const r=boot(h.saved);
+  assert.deepEqual(copies(r.saved,'v1-imported-unreadable'),[bad]);assert.equal(Object.keys(record(r)).length,5);
+ }
+ const f=legacyBoot(full(),{setItem:k=>{if(k===IMPORTED)throw Error('quota')}});migrateIn(f);
+ assert.equal(stored(f).ledger.length,3);assert.match(f.html(),/wouldn’t store the import record/);
+});
+test('Original details: categories, types and full V1 records are kept outside the main data and shown safely',()=>{
+ const text=old({tx:[tx('a',{cat:'<img src=x>'}),tx('t',{type:'Transfer',cat:'Savings'})],inv:[inv('g',{type:'Gold'}),inv('s',{type:'Savings scheme'}),inv('f')],loans:[lent('l',{fu:'2026-11-20',reps:[rep('r1',5)]})]});
+ const h=legacyBoot(text);migrateIn(h);const mine=JSON.parse(text).mine;
+ assert.deepEqual(record(h),{'frsv1-tx-a':mine.tx[0],'frsv1-tx-t':mine.tx[1],'frsv1-inv-g':mine.inv[0],'frsv1-inv-s':mine.inv[1],'frsv1-inv-f':mine.inv[2],'frsv1-loans-l':mine.loans[0]});
+ assert.deepEqual(m.validateData(stored(h)),[]);assert.doesNotMatch(h.saved.get(KEY),/Gold|Savings/);
+ const r=boot(h.saved);r.click('go',{view:'ledger'});assert.match(r.html(),/category in Version 1: Savings/);assert.match(r.html(),/&lt;img/);assert.doesNotMatch(r.html(),/<img/);
+ r.click('go',{view:'invest'});assert.match(r.html(),/Other · type in Version 1: Gold/);assert.match(r.html(),/type in Version 1: Savings scheme/);assert.equal(r.html().match(/in Version 1:/g).length,2);
 });

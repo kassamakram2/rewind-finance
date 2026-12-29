@@ -1,0 +1,3 @@
+# The build writes LF and the tests compare the built file with its sources, so Git must not convert them to CRLF.
+index.html text eol=lf
+source/** text eol=lf

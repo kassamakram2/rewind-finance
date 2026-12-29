@@ -74,6 +74,11 @@ they don't lock it. Existing amounts are never converted or re-labelled.
 ## Deleting and archiving
 - Deleting an account is refused while any transaction references it. Archive it instead.
 - Archiving requires a balance of exactly 0. Reactivating is always allowed.
+- A transaction on an archived account can't be deleted, because that would change the archived balance.
+  Reactivate the account first. Every deletion is checked against the whole dataset before anything changes.
+- Undo records the workspace currency of a deleted investment, loan or transaction without an account, and
+  refuses to restore it under a different currency. The app keeps the workspace currency fixed while such an
+  entry can be undone.
 
 ## Migrations
 | from → to | change |
@@ -83,7 +88,9 @@ they don't lock it. Existing amounts are never converted or re-labelled.
 
 Each step refuses data that already has the field it would add. Unknown fields are carried forward so
 validation reports them. On load, older data is upgraded in memory and the original text is kept in the browser
-under `finregret-tracker-v2-original-v<N>`. It is written to the main key only on the next save. Data from a
+under `finregret-tracker-v2-original-v<N>` (if a different copy is already there, under
+`finregret-tracker-v2-original-v<N>-<timestamp>`). It is written to the main key only on the next save, and only
+after that copy has been stored. Data from a
 newer version is never modified.
 
 ## Backups
@@ -91,3 +98,39 @@ The backup envelope is unchanged (`format: financial-regret-simulator-backup`, `
 the full version 3 data: accounts, references, currencies and all history. Backups and saved data from versions
 1 and 2 are upgraded on import. A version 3 backup can't be opened by the version 2 app; it reports a newer
 version and changes nothing.
+
+## Importing from the Version 1 app
+The older standalone app stores `{ mode, theme, sample, mine }` under the browser key `frs-v1`. That key is only
+ever read. This is separate from Migrations above, whose "version 1" is an old format of *this* app's data.
+`planLegacyImport` (model.js) builds the plan and `importLegacy` (ui.js) saves it. The schema is unchanged.
+
+| Version 1 | here |
+|---|---|
+| `mine.cur` | `settings.currency` (never converted or relabelled) |
+| `tx`: `id name type date amount` | `ledger`: ID `frsv1-tx-<id>`, same name, type and date, amount in minor units |
+| `tx.cat` | no field. The original is kept in the import record (below) and shown beside the entry |
+| `inv`: `id name type cost value date` | `invest`: ID `frsv1-inv-<id>`. Types `Gold` and `Savings scheme` become `Other`; the original type is kept in the import record and shown beside the entry |
+| `loans`: `id name dir amount date` | `loans`: ID `frsv1-loans-<id>`, `dir` → `direction` |
+| `loans.reps[]`: `amount date` | `payments[]`, same order. The repayment's internal `id` has no equivalent |
+| `loans.fu` (last follow-up date) | `checked` = whole 15-day periods from the loan date to `fu` (0 if none), so the next reminder is the same |
+| `sample` | never imported. Entries that aren't Version 1's built-in samples are listed for review |
+
+- **Amounts:** the decimal point is moved in the number's shortest text form, using the currency's `MINOR_DIGITS`
+  (2 for every supported currency). Amounts with more decimals are held for review, never rounded. Non-numbers,
+  negatives, zero (except investment cost or value) and amounts above the limit are invalid.
+- **Held records:** any problem withholds the whole record, including a loan with one bad repayment. Future dates,
+  names over 70 characters, overpayments, repayments before the loan, unknown fields and shared IDs are all held.
+- **Currency:** an unsupported currency (`SAR`, `INR`) blocks the import. A different currency also blocks it while
+  the workspace currency is fixed; otherwise importing changes the workspace currency after explicit confirmation.
+- **Transfers** become transfers without accounts, the form this schema already allows for older transfers.
+- **Duplicates:** IDs are derived from Version 1's IDs, so an entry already here is skipped and never overwritten,
+  including after a backup is restored elsewhere. An entry matching an existing one under another ID is held for review.
+- **Import record:** `finregret-tracker-v2-v1-imported` holds `{ version: 1, entries: { <ID here>: <original Version 1 entry, or null> } }`.
+  It is separate from the main data, so this schema is unchanged and backups don't include it. An entry in it that is no longer
+  in the data was removed, so it is imported again only if you choose "Include removed entries". It is updated on load and after
+  each import, so restoring a backup re-adds the IDs in that backup, and originals too if Version 1 still has matching entries.
+  Undoing an import removes that import's entries from it. A damaged record is copied aside before a new one is started.
+  Carrying this in backups would need a version 4 schema, which older copies of the app couldn't open.
+- **Saving:** a safety copy is stored as `finregret-tracker-v2-before-v1-import-<timestamp>` and read back before
+  confirmation is asked. The combined dataset is checked, saved in one write, then read back and compared. If that
+  fails, the previous data is put back.
