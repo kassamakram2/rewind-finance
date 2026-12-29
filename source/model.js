@@ -1,6 +1,6 @@
 'use strict';
 const DAY=86400000;
-const SCHEMA_VERSION=3, CURRENCIES=['PKR','USD','GBP','EUR','AED','CAD'], INVEST_TYPES=['Stock','Fund','Bond','Property','Crypto','Other'], LEDGER_TYPES=['Income','Expense','Transfer'], DIRECTIONS=['lent','borrowed'];
+const SCHEMA_VERSION=4, CURRENCIES=['PKR','USD','GBP','EUR','AED','CAD'], INVEST_TYPES=['Stock','Fund','Bond','Property','Crypto','Other'], LEDGER_TYPES=['Income','Expense','Transfer'], DIRECTIONS=['lent','borrowed'];
 const ACCOUNT_TYPES=['cash','bank','savings','investment','credit'];
 const COLLECTIONS=['accounts','invest','ledger','loans'], NAME_MAX=70, DESC_MAX=200, MAX_CENTS=999999999999; // MAX_CENTS matches the largest amount cents() accepts
 const fresh=()=>({version:SCHEMA_VERSION,settings:{currency:'PKR'},accounts:[],invest:[],ledger:[],loans:[]});
@@ -45,13 +45,13 @@ const DATE=[isDate,'must be a real date written as YYYY-MM-DD'];
 const RULES={
  settings:{currency:oneOf(CURRENCIES)},
  invest:{id:ID,name:NAME,type:oneOf(INVEST_TYPES),date:DATE,cost:money(0),value:money(0)},
- ledger:{id:ID,name:NAME,type:oneOf(LEDGER_TYPES),date:DATE,amount:money(1),account:ID,from:ID,to:ID},
+ ledger:{id:ID,name:NAME,type:oneOf(LEDGER_TYPES),date:DATE,amount:money(1),account:ID,from:ID,to:ID,category:[v=>typeof v==='string'&&v.length>0&&v===v.trim()&&v.length<=NAME_MAX,'must be text of 1–'+NAME_MAX+' characters with no spaces around it']},
  accounts:{id:ID,name:NAME,type:oneOf(ACCOUNT_TYPES),currency:oneOf(CURRENCIES),opening:[v=>Number.isSafeInteger(v)&&Math.abs(v)<=MAX_CENTS,'must be a whole number of cents between −'+MAX_CENTS+' and '+MAX_CENTS],openingDate:DATE,created:DATE,
   description:[v=>typeof v==='string'&&v.trim().length>0&&v.length<=DESC_MAX,'must be text of 1–'+DESC_MAX+' characters'],archived:[v=>typeof v==='boolean','must be true or false']},
  loans:{id:ID,name:NAME,direction:oneOf(DIRECTIONS),date:DATE,amount:money(1),checked:[v=>Number.isSafeInteger(v)&&v>=0,'must be a whole number of 0 or more'],payments:[Array.isArray,'must be a list']},
  payment:{amount:money(1),date:DATE}
 };
-const OPTIONAL={accounts:['description'],ledger:['account','from','to']};
+const OPTIONAL={accounts:['description'],ledger:['account','from','to','category']};
 const LABELS={accounts:'Account',invest:'Investment',ledger:'Transaction',loans:'Loan'};
 function shapeErrors(rec,rules,where,optional=[]){
  if(!isObj(rec))return [where+': must be an object.'];
@@ -71,6 +71,7 @@ function recordErrors(kind,rec,where=LABELS[kind]){
  }
  if(kind==='ledger'){
   const refs=['account','from','to'].filter(k=>has(rec,k));
+  if(has(rec,'category')&&LEDGER_TYPES.includes(rec.type)&&rec.type!=='Expense')e.push(where+': only expenses can have a category.');
   if(rec.type==='Transfer'){
    if(has(rec,'account'))e.push(where+': a transfer uses “from” and “to”, not “account”.');
    if(has(rec,'from')!==has(rec,'to'))e.push(where+': a transfer needs both a “from” and a “to” account, or neither.');
@@ -147,6 +148,11 @@ const MIGRATIONS={
  2:d=>{
   if(has(d,'accounts'))throw Error('Version 2 data has an unexpected “accounts” field.');
   return {...d,version:3,accounts:[]};
+ },
+ // Expenses can now have a category. Existing ones stay as they are, with none.
+ 3:d=>{
+  if(Array.isArray(d.ledger)&&d.ledger.some(r=>isObj(r)&&has(r,'category')))throw Error('Version 3 data has an unexpected “category” field.');
+  return {...d,version:4};
  }
 };
 function migrate(input){
@@ -463,7 +469,7 @@ function planLegacyImport(text,d,today,currencyFixed=currencyLocked(d),past=new 
   });
  }
  if(transfers)plan.notes.push('Transfers ('+transfers+') name no accounts because Version 1 had none. They stay transfers and never count as income, expenses or account balances.');
- if(categories)plan.notes.push('Categories aren’t supported here ('+categories+' transaction'+(categories===1?'':'s')+'). The originals are kept in this browser and shown beside each entry, but backups don’t include them.');
+ if(categories)plan.notes.push('Categories ('+categories+' transaction'+(categories===1?'':'s')+') are kept in this browser, shown beside each entry and used by the Regret Simulator, but backups don’t include them. Editing and saving an imported expense adds its category to your data and backups.');
  // Sample data is never imported, but V1 opens in sample mode, so real entries can end up there.
  const sample=isObj(j.value.sample)?j.value.sample:{};
  let samples=0;

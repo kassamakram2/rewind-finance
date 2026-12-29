@@ -5,12 +5,11 @@ const noFilter=()=>({type:'',from:'',to:'',text:'',category:''});
 let ledgerFilter=noFilter(), ledgerLimit=LEDGER_PAGE;
 const filtering=()=>Object.values(ledgerFilter).some(Boolean);
 function resetFilter(){ledgerFilter=noFilter();ledgerLimit=LEDGER_PAGE}
-const categoryOf=r=>originalValue(r,'cat');
 function filterBar(categories){
  const f=ledgerFilter, types=[['','All'],['Income','Income'],['Expense','Expenses'],['Transfer','Transfers']];
  return '<div class="filters" role="group" aria-label="Filter transactions"><div class="seg" role="group" aria-label="Type">'+types.map(([k,name])=>controls('filterType',name,attr('type',k)+' aria-pressed="'+(f.type===k)+'"','')).join('')+'</div>'+
   '<label>Description<input type="search" id="filterText" maxlength="70" autocomplete="off" value="'+esc(f.text)+'"></label><label>From<input type="date" id="filterFrom" value="'+esc(f.from)+'"></label><label>To<input type="date" id="filterTo" value="'+esc(f.to)+'"></label>'+
-  (categories.length?'<label>Version 1 category<select id="filterCategory"><option value="">All</option>'+categories.map(c=>'<option'+(c===f.category?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label>':'')+'</div>';
+  (categories.length||f.category?'<label>Category<select id="filterCategory"><option value="">All</option>'+categories.map(c=>'<option'+(c===f.category?' selected':'')+'>'+esc(c)+'</option>').join('')+'<option value="'+NO_CATEGORY+'"'+(f.category===NO_CATEGORY?' selected':'')+'>Expenses with no category</option></select></label>':'')+'</div>';
 }
 function ledgerRows(){
  const d=data(), f=ledgerFilter, rows=filterLedger(d,f,categoryOf), shown=rows.slice(0,ledgerLimit), cur=currencyOf(d);

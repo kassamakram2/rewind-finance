@@ -70,13 +70,13 @@ const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+
 const ago=k=>new Date(Date.parse(today()+'T00:00:00Z')-k*864e5).toISOString().slice(0,10);
 function rich(){
  const a=(id,name,kind,currency,opening)=>({id,name,type:kind,currency,opening,openingDate:ago(400),created:ago(400),archived:false}), ledger=[];
- for(let i=0;i<60;i++)ledger.push({id:'t'+i,name:i%5?'Groceries '+i:'Salary '+i,type:i%5?'Expense':'Income',date:ago(i*3),amount:i%5?123456+i:9000010,account:i%7?'pk':'us'});
+ for(let i=0;i<60;i++)ledger.push({id:'t'+i,name:i%5?'Groceries '+i:'Salary '+i,type:i%5?'Expense':'Income',date:ago(i*3),amount:i%5?123456+i:9000010,account:i%7?'pk':'us',...(i%5?{category:['Eating out','Shopping','Groceries','Weekend trips and other long category names'][i%4]}:{})});
  ledger.push({id:'move',name:'To savings',type:'Transfer',date:ago(1),amount:500000,from:'pk',to:'sv'});
- return {version:3,settings:{currency:'PKR'},accounts:[a('pk','Main bank','bank','PKR',50000000),a('sv','Rainy day','savings','PKR',1000000),a('us','Dollar account','bank','USD',90000000),a('cc','Card','credit','PKR',-150000)],
+ return {version:4,settings:{currency:'PKR'},accounts:[a('pk','Main bank','bank','PKR',50000000),a('sv','Rainy day','savings','PKR',1000000),a('us','Dollar account','bank','USD',90000000),a('cc','Card','credit','PKR',-150000)],
   invest:[{id:'i1',name:'Equity fund with a very long descriptive name for testing layouts',type:'Fund',date:ago(0),cost:10000000,value:11800050},{id:'i2',name:'Losing stock',type:'Stock',date:ago(45),cost:5000000,value:3999999},{id:'i3',name:'Flat bond',type:'Bond',date:ago(2),cost:200000,value:200000}],
   ledger,loans:[{id:'l1',name:'Hamza',direction:'lent',date:ago(20),amount:2000000,checked:0,payments:[{amount:500000,date:ago(4)}]},{id:'l2',name:'Car loan',direction:'borrowed',date:ago(90),amount:30000000,checked:0,payments:[]}]};
 }
-const VIEWS=['home','accounts','invest','ledger','loans'];
+const VIEWS=['home','accounts','invest','ledger','loans','sim'];
 // Lists visible text whose contrast with the colour behind it is below WCAG AA.
 const LOW_CONTRAST=`(()=>{
  const cx=Object.assign(document.createElement('canvas'),{width:1,height:1}).getContext('2d',{willReadFrequently:true});
@@ -128,7 +128,8 @@ check('layout: no page overflows sideways at any size, and the navigation adapts
    const wide=await run("(()=>{const w=document.documentElement.clientWidth;return [document.documentElement.scrollWidth>w,[...document.querySelectorAll('#content *,.topbar *')].filter(e=>e.checkVisibility({visibilityProperty:true})&&!e.closest('.scroll,.sr,.seg span,.tip')&&e.getBoundingClientRect().right>w+1).map(e=>e.tagName+'.'+e.className).slice(0,5)]})()");
    assert.deepEqual(wide,[false,[]],v+' at '+w);
   }
-  if([1920,1024,768,390,320].includes(w)){await go('home');await shot('w'+w+'-home');await go('ledger');await shot('w'+w+'-ledger')}
+  if([1920,1024,768,390,320].includes(w)){await go('home');await shot('w'+w+'-home');await go('ledger');await shot('w'+w+'-ledger');await go('sim');await shot('w'+w+'-sim')}
+  assert.deepEqual(await run("[...document.querySelectorAll('nav button span')].filter(e=>e.checkVisibility()&&e.getBoundingClientRect().width>e.parentElement.getBoundingClientRect().width+1).map(e=>e.textContent)"),[],'navigation labels at '+w);
   const nav=await run("(()=>{const r=document.querySelector('aside').getBoundingClientRect();return {bottom:r.top>innerHeight/2,width:r.width}})()");
   if(w<=700)assert.ok(nav.bottom,'bottom navigation at '+w);else assert.ok(!nav.bottom&&nav.width===(w<=1080?96:248),'sidebar at '+w);
  }
@@ -205,6 +206,35 @@ check('charts: drawn bar lengths match the amounts, tooltips appear on focus, an
  await go('ledger');await run("document.querySelector('[data-action=add]').click();document.querySelector('[name=name]').value='Bonus';document.querySelector('[name=amount]').value='900000.01';document.querySelector('[name=account]').value='pk';document.getElementById('save').click()");
  assert.equal(await run("document.getElementById('error').textContent"),'');await go('home');
  assert.notDeepEqual(await heights(),h);assert.match(await run("document.querySelectorAll('.month')[5].getAttribute('aria-label')"),/income PKR.990,000\.11,/);
+});
+check('simulator: sliders update every figure, keep focus, match the drawn bars, and agree with the Overview after a reload',async()=>{
+ await media('light','reduce');await size(1440,1000);await open(rich());await go('sim');const before=await run(`localStorage.getItem('${KEY}')`);
+ const page=()=>run("document.getElementById('simResults').textContent"), first=await page();
+ await run("document.getElementById('simYears').focus()");await key('ArrowUp',8);
+ assert.equal(await run('document.activeElement.id'),'simYears');assert.equal(await run("document.getElementById('simYearsOut').textContent"),'13 years');assert.notEqual(await page(),first);
+ assert.equal(await run("document.querySelectorAll('#simResults tbody tr').length"),13);assert.equal(await run("document.querySelectorAll('#simResults .month').length"),7);
+ const [h,v]=await run("[[...document.querySelectorAll('#simResults .bars i')].map(e=>e.getBoundingClientRect().height),simulation().years.filter(y=>y.year%2).flatMap(y=>[y.contributed,y.value])]"), scale=Math.max(...h)/Math.max(...v);
+ v.forEach((n,i)=>assert.ok(Math.abs(h[i]-n*scale)<1,i+': '+h[i]+' vs '+n*scale));
+ const value=await run("document.querySelectorAll('#simResults .tile strong')[3].textContent");
+ await load();assert.ok((await run("[...document.querySelectorAll('.panel')].find(p=>p.textContent.startsWith('What if?')).textContent")).includes(value));
+ assert.equal(await run(`localStorage.getItem('${KEY}')`),before);
+ // A category is chosen with the keyboard, and the button keeps its focus.
+ await go('sim');await run("document.querySelector('[data-action=simWant][data-name=Groceries]').focus()");await key('Enter');
+ assert.equal(await run("document.activeElement.dataset.name+document.activeElement.getAttribute('aria-pressed')"),'Groceriestrue');
+ await run("document.getElementById('simNew').focus()");await type('Books');await key('Enter');assert.equal(await run("simSettings().wants.includes('Books')&&document.activeElement.id"),'simNew');
+});
+check('simulator: long projections with the largest amounts fit every size, tooltips stay on screen, and losses draw',async()=>{
+ const d=rich();d.ledger=[{id:'x',name:'Big',type:'Expense',date:ago(40),amount:99999999999,category:'Travel'}];
+ await media('light','reduce');await open(d,{[KEY+'-simulator']:JSON.stringify({years:30,annual:1200,reduction:100})});
+ for(const w of [1440,1024,768,390,320])for(const v of ['home','sim']){
+  await size(w);await go(v);
+  assert.equal(await run('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true,v+' at '+w);
+  assert.deepEqual(await run("[...document.querySelectorAll('.tile strong,.sums dd,.facts dd,.lead b')].filter(e=>{const r=document.createRange();r.selectNodeContents(e);const t=r.getBoundingClientRect(),p=e.closest('.tile,.panel').getBoundingClientRect();return t.right>p.right||t.left<p.left}).map(e=>e.textContent)"),[],v+' at '+w);
+  if(v!=='sim')continue;
+  for(let i=0;i<10;i++)assert.ok(await run(`(()=>{const m=document.querySelectorAll('#simResults .month')[${i}];m.focus();const t=m.querySelector('.tip'),r=t.getBoundingClientRect();return getComputedStyle(t).visibility==='visible'&&r.left>=0&&r.right<=innerWidth})()`),'tooltip '+i+' at '+w);
+  await shot('w'+w+'-sim-long');
+ }
+ await size(1440,1000);await run("simSettings().annual=-1500;storeSim();render()");assert.equal(await run("document.querySelectorAll('#simResults .tile strong')[2].className"),'negative');await shot('sim-loss');
 });
 check('offline: the app makes no network requests, and no errors or policy violations appear',()=>{
  assert.deepEqual(requests.filter(u=>!/^(file|data|blob|about):/.test(u)),[]);assert.deepEqual(problems,[]);

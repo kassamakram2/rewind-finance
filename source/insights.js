@@ -2,12 +2,15 @@
 // Read-only views of the data for charts, search, filters and notifications. Everything here is built on model.js
 // (currencyOf, summary, flags, remaining, nextReminder, accountBalances), adds only whole minor units, and never changes d.
 
+// Months as a running number, so they can be counted across years, and back to YYYY-MM.
+const monthIndex=date=>{const [y,m]=date.split('-').map(Number);return y*12+m-1};
+const monthKey=k=>Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0');
 // Income and expenses per month in one currency, oldest first, ending with today's month. Same rules as summary():
 // transfers and later dates are left out, and each transaction counts only in its own currency.
 function monthlyFlow(d,today,currency=d.settings.currency,count=6){
- const [y,mo]=today.split('-').map(Number), end=y*12+mo-1, cur=currencyOf(d), months=[], byKey=new Map();
+ const end=monthIndex(today), cur=currencyOf(d), months=[], byKey=new Map();
  for(let k=end-count+1;k<=end;k++){
-  const key=Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0'), month={key,income:0,expense:0,net:0};
+  const key=monthKey(k), month={key,income:0,expense:0,net:0};
   months.push(month);byKey.set(key,month);
  }
  for(const r of d.ledger){
@@ -34,9 +37,9 @@ const hasWords=(terms,texts)=>{const all=plain(texts.join(' \n '));return terms.
 // Transactions matching every filter that is set, newest first. categoryOf returns a transaction's category, or ''.
 function filterLedger(d,f,categoryOf=()=>''){
  const terms=words(f.text||'');
- return newestFirst(d.ledger.filter(r=>(!f.type||r.type===f.type)&&(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.category||categoryOf(r)===f.category)&&hasWords(terms,[r.name])));
+ return newestFirst(d.ledger.filter(r=>(!f.type||r.type===f.type)&&(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.category||(f.category===NO_CATEGORY?r.type==='Expense'&&!categoryOf(r):categoryOf(r)===f.category))&&hasWords(terms,[r.name])));
 }
-// Categories that really exist on the transactions. This app has no category field, so only entries imported from Version 1 have one.
+// Categories that really exist on the transactions.
 const ledgerCategories=(d,categoryOf)=>[...new Set(d.ledger.map(categoryOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
 
 const RECORD_KIND={accounts:'Account',invest:'Investment',ledger:'Transaction',loans:'Loan'};
@@ -52,7 +55,7 @@ function searchRecords(d,query,noteOf=()=>''){
  };
  for(const a of d.accounts)add('accounts',a,a.openingDate,null,a.currency,[a.type+(a.archived?' · archived':''),a.description||'']);
  for(const i of d.invest)add('invest',i,i.date,i.value,d.settings.currency,[i.type,'holding']);
- for(const r of d.ledger)add('ledger',r,r.date,r.amount,cur(r),[r.type,...[r.account,r.from,r.to].filter(Boolean).map(x=>names.get(x)||'')]);
+ for(const r of d.ledger)add('ledger',r,r.date,r.amount,cur(r),[r.type,...[r.account,r.from,r.to].filter(Boolean).map(x=>names.get(x)||''),r.category||'']);
  for(const l of d.loans)add('loans',l,l.date,remaining(l),d.settings.currency,[l.direction==='lent'?'You lent':'You borrowed',remaining(l)?'outstanding':'paid in full','debt']);
  return out.sort((a,b)=>a.rank-b.rank||b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
 }

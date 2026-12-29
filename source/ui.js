@@ -84,7 +84,8 @@ const titles={
  invest:['Investments','Track what you put in and what your holdings are worth now.'],
  accounts:['Accounts','Track balances in your cash, bank, savings, investment and credit accounts.'],
  ledger:['Transactions','Keep a manual record of income, expenses, and transfers.'],
- loans:['Loans & debts','Track money you lent or borrowed, and log each repayment.']
+ loans:['Loans & debts','Track money you lent or borrowed, and log each repayment.'],
+ sim:['Regret Simulator','What if you invested part of what you spend on things you don’t need?']
 };
 const controls=(action,label,extra='',cls='secondary')=>'<button type="button" class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
 // Tells repeated buttons apart for screen readers, for example “Edit, Rent”.
@@ -125,7 +126,7 @@ function overview(){
  return (locked()?backupPanel():'')+start+'<div class="tiles four">'+
   tile('Monthly income',s.incoming,note,'',undefined,'in')+tile('Monthly expenses',s.outgoing,note,'',undefined,'out')+tile('Net cash flow',net,'Income less expenses · transfers excluded',sign(net),undefined,'wallet')+tile('Portfolio value',s.value,'Latest values you entered','',undefined,'invest')+
   tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign(s.profit),undefined,'invest')+tile('Total invested',s.invested,'Cost of current holdings','',undefined,'coins')+tile('People owe you',s.owed,'Outstanding personal loans','',undefined,'loan')+tile('You owe',s.owing,'Outstanding debts','',undefined,'loan')+'</div>'+
-  '<div class="cols wide"><div class="stack">'+flowChart(d,today())+holdingsChart(d,CHART_HOLDINGS)+recentPanel()+'</div><div class="stack">'+accountSummary()+
+  '<div class="cols wide"><div class="stack">'+flowChart(d,today())+whatIfCard()+holdingsChart(d,CHART_HOLDINGS)+recentPanel()+'</div><div class="stack">'+accountSummary()+
   panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
   panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div></div>'+
   currencyPanel()+(locked()?'':backupPanel())+legacyPanel();
@@ -157,10 +158,12 @@ function txAccounts(r){
  if(r.from)return ' · '+accountName(r.from)+' → '+accountName(r.to);
  return r.type==='Transfer'&&data().accounts.length?' · no accounts (recorded before accounts)':'';
 }
-const txRow=(r,cur,actions)=>rowStart('ledger',r.id)+'<div><h3>'+esc(r.name)+'</h3><div class="muted"><span class="tag '+r.type.toLowerCase()+'">'+esc(r.type)+'</span> · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></li>';
+// An expense's category. The Version 1 category is shown too, unless it is the same.
+const categoryNote=r=>(r.category?' · '+esc(r.category):'')+(r.category&&originalValue(r,'cat').trim()===r.category?'':originalNote(r,'cat','category'));
+const txRow=(r,cur,actions)=>rowStart('ledger',r.id)+'<div><h3>'+esc(r.name)+'</h3><div class="muted"><span class="tag '+r.type.toLowerCase()+'">'+esc(r.type)+'</span> · '+dateLabel(r.date)+txAccounts(r)+categoryNote(r)+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></li>';
 function ledgerPage(){
  const categories=ledgerCategories(data(),categoryOf);
- if(!categories.includes(ledgerFilter.category))ledgerFilter.category='';
+ if(ledgerFilter.category!==NO_CATEGORY&&!categories.includes(ledgerFilter.category))ledgerFilter.category='';
  const s=summary(data(),today()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
  return '<div class="tiles">'+tile('Income this month',s.incoming,note)+tile('Expenses this month',s.outgoing,note)+tile('Net this month',s.incoming-s.outgoing,'Transfers excluded')+'</div>'+
  panel('Transaction history',(data().ledger.length?filterBar(categories):'')+'<div id="ledgerRows">'+ledgerRows()+'</div>',controls('add','Add transaction','','primary'));
@@ -217,7 +220,7 @@ function render(){
  const last=undoStack().at(-1);
  $('undo').hidden=!last;$('undo').textContent=last?(last.type==='import'?'Undo import':'Undo delete'):'Undo';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'true':'false'));
- $('content').innerHTML={home:overview,accounts:accountsPage,invest:investPage,ledger:ledgerPage,loans:loansPage}[view]();
+ $('content').innerHTML={home:overview,accounts:accountsPage,invest:investPage,ledger:ledgerPage,loans:loansPage,sim:simPage}[view]();
  // Entrance animations play when a page opens, not on every update.
  $('content').className=entering?'enter':'';entering=false;shownView=view;
  renderNotices();restorePage(was);
@@ -229,12 +232,13 @@ function sample(){
  d.accounts=[{id:'s8',name:'Sample bank account',type:'bank',currency:d.settings.currency,opening:15000000,openingDate:opened,created:opened,archived:false},
   {id:'s9',name:'Sample savings account',type:'savings',currency:d.settings.currency,opening:20000000,openingDate:opened,created:opened,archived:false},
   {id:'s10',name:'Sample credit card',type:'credit',currency:d.settings.currency,opening:-2500000,openingDate:opened,created:opened,archived:false}];
- d.ledger=[{id:'s3',name:'Sample paycheck',date:t,type:'Income',amount:9000000,account:'s8'},{id:'s4',name:'Sample household expense',date:t,type:'Expense',amount:1200000,account:'s10'},{id:'s5',name:'Sample savings transfer',date:t,type:'Transfer',amount:1000000,from:'s8',to:'s9'}];
+ d.ledger=[{id:'s3',name:'Sample paycheck',date:t,type:'Income',amount:9000000,account:'s8'},{id:'s4',name:'Sample household expense',date:t,type:'Expense',amount:1200000,account:'s10',category:'Housing'},{id:'s5',name:'Sample savings transfer',date:t,type:'Transfer',amount:1000000,from:'s8',to:'s9'}];
  // Five earlier months, so the income chart has a history to show.
  const [y,mo]=t.split('-').map(Number);
  [7850000,6420000,8100000,7075000,6890000].forEach((spent,i)=>{
   const k=y*12+mo-2-i, date=Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0')+'-05';
-  d.ledger.push({id:'sp'+i,name:'Sample paycheck',date,type:'Income',amount:9000000,account:'s8'},{id:'sh'+i,name:'Sample rent and bills',date,type:'Expense',amount:spent,account:'s8'});
+  d.ledger.push({id:'sp'+i,name:'Sample paycheck',date,type:'Income',amount:9000000,account:'s8'},{id:'sh'+i,name:'Sample rent and bills',date,type:'Expense',amount:spent-1500000,account:'s8',category:'Housing'},
+   {id:'se'+i,name:'Sample dinner out',date,type:'Expense',amount:900000+i*40000,account:'s8',category:'Eating out'},{id:'so'+i,name:'Sample online order',date,type:'Expense',amount:600000-i*40000,account:'s8',category:'Shopping'});
  });
  d.loans=[{id:'s6',name:'Sample friend',date:base,direction:'lent',amount:2000000,checked:0,payments:[{date:shift(t,-4),amount:500000}]},{id:'s7',name:'Sample personal debt',date:shift(t,-11),direction:'borrowed',amount:3800000,checked:0,payments:[]}];
  return d;
@@ -252,6 +256,8 @@ function ledgerAccountFields(type,row){
  if(type==='Transfer')return label('From account',select('from',accountOptions(row?.from),row?.from??''))+label('To account',select('to',accountOptions(row?.to),row?.to??''));
  return label(type==='Income'?'Into account':'Paid from account',select('account',accountOptions(row?.account),row?.account??''));
 }
+// The fields that depend on a transaction's type.
+const ledgerFields=(type,row)=>ledgerAccountFields(type,row)+(type==='Expense'?categoryField(row):'');
 const moneyInput=(name,value)=>inp(name,val(value),'type="text" inputmode="decimal" maxlength="13" placeholder="0.00"');
 function select(name,options,v){return '<select name="'+name+'">'+options.map(([k,label])=>'<option value="'+esc(k)+'"'+(k===v?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select>'}
 function openEditor(kind,row){
@@ -277,7 +283,7 @@ function openEditor(kind,row){
    fields+=label('Total cost ('+data().settings.currency+')',moneyInput('cost',row?.cost));
    fields+=label('Current value ('+data().settings.currency+')',moneyInput('value',row?.value));
   }else{
-   fields+=view==='ledger'?label('Type',select('type',['Income','Expense','Transfer'].map(x=>[x,x]),row?.type))+'<div id="acctFields">'+ledgerAccountFields(row?.type??'Income',row)+'</div>':label('Direction',select('direction',[['lent','I lent money'],['borrowed','I borrowed money']],row?.direction));
+   fields+=view==='ledger'?label('Type',select('type',['Income','Expense','Transfer'].map(x=>[x,x]),row?.type))+'<div id="acctFields">'+ledgerFields(row?.type??'Income',row)+'</div>':label('Direction',select('direction',[['lent','I lent money'],['borrowed','I borrowed money']],row?.direction));
    fields+=label(view==='ledger'&&data().accounts.length?'Amount (in the account’s currency, or '+data().settings.currency+' with no account)':'Amount ('+data().settings.currency+')',moneyInput('amount',row?.amount));
   }
   fields+=label(view==='invest'?'Date of entered value':view==='loans'?'Loan date':'Transaction date',inp('date',row?.date??t,'type="date" max="'+t+'"'));
@@ -315,6 +321,7 @@ $('recordForm').addEventListener('submit',e=>{
    else if(key==='ledger'){
     entry={...base,type:v.type,amount:cents(v.amount)};
     if(v.type==='Transfer'){if(v.from)entry.from=v.from;if(v.to)entry.to=v.to}else if(v.account)entry.account=v.account;
+    const category=(v.category||'').trim();if(category&&v.type==='Expense')entry.category=sameCategory(category);
    }else if(key==='accounts'){
     const opening=cents(v.opening,0), description=(v.description||'').trim();
     entry={id:base.id,name,type:v.type,currency:row?row.currency:v.currency,opening:v.type==='credit'&&opening?-opening:opening,openingDate:v.date,created:row?.created??t,archived:row?.archived??false};
@@ -335,15 +342,17 @@ $('recordForm').addEventListener('submit',e=>{
  }catch(e){$('error').textContent=e.message}
 });
 $('close').onclick=()=>$('editor').close();
-$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];demoRead=new Set();resetFilter();flowCurrency='';importReport=null;nav('home')};
+$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];demoRead=new Set();simDemo=null;resetFilter();flowCurrency='';importReport=null;nav('home')};
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)nav(b.dataset.view)});
 $('fields').addEventListener('change',e=>{
  if(!edit||e.target.name!=='type')return;
- if(edit.view==='ledger'&&edit.kind==='record')$('acctFields').innerHTML=ledgerAccountFields(e.target.value,edit.row);
+ if(edit.view==='ledger'&&edit.kind==='record')$('acctFields').innerHTML=ledgerFields(e.target.value,edit.row);
  if(edit.view==='accounts')$('openingLabel').textContent=openingLabel(e.target.value);
 });
-$('content').addEventListener('input',e=>{onFilterInput(e.target)});
+$('content').addEventListener('input',e=>{if(!onFilterInput(e.target))onSimInput(e.target)});
+$('content').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='simNew'){e.preventDefault();addWant()}});
 $('content').addEventListener('change',e=>{
+ if(onSimChange(e.target))return;
  if(e.target.id==='flowCurrency'){flowCurrency=e.target.value;render();return}
  if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}
 });
@@ -506,7 +515,7 @@ $('content').addEventListener('click',e=>{
  const b=e.target.closest('button[data-action]');if(!b)return;
  const {action,id:rowId,view:target,index}=b.dataset;
  if(action==='go'){nav(target);return}
- if(onFilterAction(action,b.dataset))return;
+ if(onFilterAction(action,b.dataset)||onSimAction(action,b.dataset))return;
  if(action==='export'){exportFile();return}
  if(action==='import'){$('importFile').click();return}
  if(action==='rawExport'){if(load.raw!==null){download('Financial-Regret-saved-data-'+today()+'.json',load.raw,'application/json');toast('Saved data downloaded.')}return}

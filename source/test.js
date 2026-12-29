@@ -79,7 +79,7 @@ test('generated app tracks the 20,000 loan walkthrough through repayment and fol
 
 // ---- Schema validation -----------------------------------------------------------
 const KEY='finregret-tracker-v2';
-const valid=()=>({version:3,settings:{currency:'USD'},accounts:[],
+const valid=()=>({version:4,settings:{currency:'USD'},accounts:[],
  invest:[{id:'i1',name:'Fund A',type:'Fund',date:'2026-12-01',cost:2000010,value:0}],
  ledger:[{id:'t1',name:'Salary',type:'Income',date:'2026-12-02',amount:9000000},{id:'t2',name:'Rent',type:'Expense',date:'2026-12-03',amount:1}],
  loans:[{id:'l1',name:'Friend',direction:'lent',date:'2026-12-01',amount:2000000,checked:1,payments:[{amount:500000,date:'2026-12-05'}]}]});
@@ -116,7 +116,7 @@ test('money must be integer cents within range, and totals must stay exact',()=>
 test('version 1 data migrates to the current version without changing records or the input',()=>{
  const old=v1(), snapshot=JSON.stringify(old), r=m.migrate(old);
  assert.equal(r.from,1);assert.deepEqual(r.data,valid());assert.equal(JSON.stringify(old),snapshot);
- assert.equal(m.migrate(v2()).from,2);assert.deepEqual(m.migrate(v2()).data,valid());assert.equal(m.migrate(valid()).from,3);
+ assert.equal(m.migrate(v2()).from,2);assert.deepEqual(m.migrate(v2()).data,valid());assert.equal(m.migrate({...valid(),version:3}).from,3);assert.equal(m.migrate(valid()).from,4);
 });
 test('migration refuses newer, unversioned or conflicting data and keeps unknown fields visible',()=>{
  assert.throws(()=>m.migrate({...valid(),version:m.SCHEMA_VERSION+1}),/newer version/);
@@ -302,7 +302,7 @@ test('entry forms enforce the same schema as stored data',()=>{
 
 // ==== Phase 2: accounts ============================================================
 const acct=(id,name,type,currency,opening,extra={})=>({id,name,type,currency,opening,openingDate:'2026-11-01',created:'2026-11-01',archived:false,...extra});
-const accts=()=>({version:3,settings:{currency:'PKR'},
+const accts=()=>({version:4,settings:{currency:'PKR'},
  accounts:[acct('a1','Wallet','cash','PKR',500000),acct('a2','Main bank','bank','PKR',10000000,{created:'2026-11-02',description:'Salary account'}),acct('a3','Rainy day','savings','PKR',0),
   acct('a4','Card','credit','PKR',-200000),acct('a5','Broker cash','investment','PKR',300000),acct('a6','US bank','bank','USD',100000),acct('a7','Old wallet','cash','PKR',0,{archived:true})],
  invest:[{id:'i1',name:'Fund A',type:'Fund',date:'2026-12-01',cost:1000000,value:1200000}],
@@ -550,7 +550,7 @@ test('account data survives an export and import through the app unchanged',()=>
 
 // ==== Fixes from the audit: build reliability and data safety =======================
 const src=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replace(/\r\n/g,'\n');
-const SCRIPTS=['model.js','insights.js','parts.js','charts.js','search.js','filters.js','notices.js','ui.js'];
+const SCRIPTS=['model.js','insights.js','parts.js','charts.js','search.js','filters.js','notices.js','whatif.js','simulator.js','ui.js'];
 test('H1: the built index.html contains exactly the current source files',()=>{
  const html=fs.readFileSync(BUILT,'utf8');
  assert.ok(html.startsWith('<!doctype html>'));assert.ok(html.endsWith('</script></body></html>'));
@@ -642,15 +642,15 @@ test('L1: if the original-version copy can’t be stored, nothing is saved until
  h.click('go',{view:'ledger'});h.click('remove',{id:'t2'});
  assert.equal(saved.get(KEY),raw);assert.equal(saved.size,1);assert.match(h.get('toast').textContent,/this session only/);
  refuse=false;h.click('remove',{id:'t1'});
- assert.equal(saved.get(KEY+'-original-v2'),raw);assert.equal(stored(h).version,3);assert.deepEqual(stored(h).ledger,[]);assert.equal(h.get('storage').hidden,true);
+ assert.equal(saved.get(KEY+'-original-v2'),raw);assert.equal(stored(h).version,4);assert.deepEqual(stored(h).ledger,[]);assert.equal(h.get('storage').hidden,true);
 });
 test('L1: a different existing original copy is kept, and the new original is stored beside it',()=>{
  const raw=JSON.stringify(v2()), saved=new Map([[KEY,raw],[KEY+'-original-v2','older']]);boot(saved);
  assert.equal(saved.get(KEY+'-original-v2'),'older');assert.deepEqual(copies(saved,'original-v2'),[raw]);
  const again=new Map([[KEY,raw],[KEY+'-original-v2',raw]]);boot(again);assert.equal(again.size,2);
 });
-test('backups and bare saved data from versions 1, 2 and 3 all import through the app',()=>{
- for(const [name,data] of [['v1',v1()],['v2',v2()],['v3',valid()]]){
+test('backups and bare saved data from versions 1 to 4 all import through the app',()=>{
+ for(const [name,data] of [['v1',v1()],['v2',v2()],['v3',{...valid(),version:3}],['v4',valid()]]){
   const file=JSON.stringify({format:m.BACKUP_FORMAT,formatVersion:1,exportedAt:'2026-12-01T00:00:00.000Z',data});
   for(const text of [file,JSON.stringify(data)]){const h=boot();assert.equal(h.run('importText')(text),true,name);assert.deepEqual(stored(h),valid(),name)}
  }
@@ -694,12 +694,12 @@ test('V1: conversion follows the currency’s own precision, and every supported
 test('V1: a valid dataset maps every field, and the source and V2 data are not modified',()=>{
  const d=m.fresh(), before=JSON.stringify(d), p=plan(full(),d);
  assert.deepEqual(p.errors,[]);assert.equal(p.blocked,'');assert.deepEqual(p.held,[]);assert.equal(p.total,5);assert.equal(p.ready.length,5);
- assert.deepEqual(p.next,{version:3,settings:{currency:'PKR'},accounts:[],
+ assert.deepEqual(p.next,{version:4,settings:{currency:'PKR'},accounts:[],
   invest:[{id:'frsv1-inv-d',name:'Inv d',type:'Fund',date:'2026-12-01',cost:100050,value:120075}],
   ledger:[{id:'frsv1-tx-a',name:'Tx a',type:'Income',date:'2026-12-02',amount:9000000},{id:'frsv1-tx-b',name:'Tx b',type:'Expense',date:'2026-12-02',amount:1234},{id:'frsv1-tx-c',name:'Tx c',type:'Transfer',date:'2026-12-02',amount:50000}],
   loans:[{id:'frsv1-loans-e',name:'Loan e',direction:'lent',date:'2026-11-01',amount:2000000,checked:0,payments:[{amount:500000,date:'2026-11-10'},{amount:10,date:'2026-11-20'}]}]});
  assert.deepEqual(m.validateData(p.next),[]);assert.equal(JSON.stringify(d),before);
- assert.match(p.notes.join(' '),/Categories aren’t supported here/);
+ assert.match(p.notes.join(' '),/Categories /);
 });
 test('V1: legacy transfers stay account-less transfers and never count as income, expense or balance',()=>{
  const p=plan(full(),accts()), t=p.next.ledger.find(r=>r.id==='frsv1-tx-c');
@@ -1032,7 +1032,7 @@ test('P2 filters: the page filters without saving, explains empty results, and c
 });
 test('P2 filters: categories come only from entries imported from Version 1',()=>{
  const h=legacyBoot(old({tx:[tx('a',{cat:'Food'}),tx('b',{cat:'Rent & bills'})]}));migrateIn(h);h.click('go',{view:'ledger'});
- assert.match(h.html(),/Version 1 category.*<option>Food<\/option><option>Rent &amp; bills<\/option>/);
+ assert.match(h.html(),/Category<select.*<option>Food<\/option><option>Rent &amp; bills<\/option>/);
  h.get('content').events.input({target:{id:'filterCategory',value:'Food'}});assert.match(h.get('ledgerRows').innerHTML,/1 of 2 transactions match/);
  h.get('undo').onclick();assert.doesNotMatch(h.html(),/filterCategory/);assert.equal(h.run('ledgerFilter.category'),''); // the category went with the import
 });
@@ -1073,4 +1073,153 @@ test('P2: display features never write to the financial data, and the app keeps 
  for(const f of ['insights.js','charts.js','search.js','filters.js'])assert.doesNotMatch(src(f),/persist\(|saveRecord|setItem|\.push\(\{id/,f);
  const html=fs.readFileSync(BUILT,'utf8');assert.match(html,/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'/);
  assert.doesNotMatch(html,/https?:\/\/|<link|@import|url\(|fetch\(|XMLHttpRequest|WebSocket/);
+});
+
+// ==== Regret Simulator ==============================================================
+// Expenses on day 10 of each month. Today is 17 Dec 2026, so the six complete months are June to November.
+const spend=(month,amount,category,x={})=>({id:'e'+month+amount+(category||'')+(x.account||''),name:'Buy',type:'Expense',date:month+'-10',amount,...(category?{category}:{}),...x});
+const SIX=['2026-06','2026-07','2026-08','2026-09','2026-10','2026-11'];
+const book=(ledger,x={})=>({...m.fresh(),ledger,...x});
+const sim=(d,settings={},t=TODAY)=>{const r=views('simulate')(d,t,settings);assert.deepEqual(m.validateData(d),[]);return r};
+const withSim=(d,settings)=>boot(new Map([[KEY,JSON.stringify(d)],...(settings?[[KEY+'-simulator',JSON.stringify(settings)]]:[])]));
+const slide=(h,id,value)=>{const target=h.get(id);target.id=id;target.value=String(value);h.get('content').events.input({target});h.get('content').events.change({target})};
+const six=()=>book(SIX.map(k=>spend(k,1000000,'Eating out')));
+test('SIM schema: an expense can have a category; nothing else can, and bad ones are rejected',()=>{
+ const with_=(x)=>m.recordErrors('ledger',{id:'a',name:'x',type:'Expense',date:'2026-12-01',amount:1,...x});
+ assert.deepEqual(with_({category:'Eating out'}),[]);assert.deepEqual(with_({}),[]);
+ for(const bad of ['',' ',' Food','Food ',5,null,'x'.repeat(71)])assert.match(with_({category:bad}).join(),/“category” must be text/,String(bad));
+ for(const type of ['Income','Transfer'])assert.match(with_({type,category:'Food'}).join(),/only expenses can have a category/);
+});
+test('SIM schema: migration 3 → 4 changes nothing but the version, keeps the original, and backups carry categories',()=>{
+ const old={...accts(),version:3}, r=m.migrate(old);assert.equal(r.from,3);assert.deepEqual(r.data,accts());assert.equal(old.version,3);
+ assert.throws(()=>m.migrate({...old,ledger:[{category:'Food'}]}),/unexpected “category”/);
+ const raw=JSON.stringify(old), h=boot(new Map([[KEY,raw]]));assert.equal(h.saved.get(KEY+'-original-v3'),raw);assert.equal(h.saved.get(KEY),raw);
+ const d=six();assert.deepEqual(m.parseBackup(m.exportBackup(d)).data,d);
+});
+test('SIM spending: no expenses, or only this month’s, gives a reason instead of a projection',()=>{
+ const none=sim(m.fresh());assert.equal(none.status,'no-months');assert.equal(none.began,'');assert.equal(none.result,null);assert.deepEqual(none.years,[]);
+ const now=sim(book([spend('2026-12',5000000,'Travel')]));assert.equal(now.status,'no-months');assert.equal(now.began,'2026-12');assert.equal(now.monthly,0);
+ const needs=sim(book([spend('2026-11',5000,'Groceries')]));assert.equal(needs.status,'no-spending');assert.equal(needs.total,0);
+});
+test('SIM spending: one complete month is averaged over one month, two over two',()=>{
+ const one=sim(book([spend('2026-11',800001,'Shopping'),spend('2026-12',9999999,'Shopping')]));
+ assert.deepEqual(one.months,[{key:'2026-11',amount:800001}]);assert.equal(one.average,800001);assert.equal(one.monthly,400001); // 400000.5 rounds up
+ const two=sim(book([spend('2026-10',100,'Gifts'),spend('2026-11',301,'Gifts')]));assert.equal(two.months.length,2);assert.equal(two.average,201); // 200.5
+ // The first entry of any kind starts the history, and a later month with nothing is a real zero.
+ const gap=sim(book([{id:'i',name:'Pay',type:'Income',date:'2026-09-30',amount:1},spend('2026-11',300,'Gifts')]));assert.deepEqual(gap.months.map(x=>x.amount),[0,0,300]);assert.equal(gap.average,100);
+});
+test('SIM spending: six complete months are used; older ones, this month and later dates are not',()=>{
+ const r=sim(book([...SIX.map((k,i)=>spend(k,(i+1)*100,'Travel')),spend('2026-05',777777,'Travel'),spend('2026-12',888888,'Travel'),{...spend('2026-12',999999,'Travel'),id:'later',date:'2026-12-31'}]));
+ assert.deepEqual(r.months.map(x=>x.key),SIX);assert.equal(r.total,2100);assert.equal(r.average,350);
+ // Month ends, and a window across a year.
+ const edge=sim(book([{...spend('2026-07',1,'Travel'),id:'a',date:'2026-07-31'},{...spend('2026-08',600,'Travel'),id:'b',date:'2026-08-01'},{...spend('2027-01',600,'Travel'),id:'c',date:'2027-01-31'},{...spend('2027-02',9,'Travel'),id:'d',date:'2027-02-01'}]),{},'2027-02-01');
+ assert.deepEqual([edge.months[0].key,edge.months.at(-1).key,edge.total],['2026-08','2027-01',1200]);
+});
+test('SIM spending: only expenses in wants count; income, transfers, other categories and uncategorised do not',()=>{
+ const d=book([...SIX.map(k=>spend(k,600,'Eating out')),...SIX.map(k=>spend(k,300,'Travel')),...SIX.map(k=>spend(k,50000,'Groceries')),...SIX.map(k=>spend(k,70)),{id:'i',name:'Pay',type:'Income',date:'2026-10-01',amount:10**9},{id:'t',name:'Move',type:'Transfer',date:'2026-10-01',amount:10**9}]);
+ const all=sim(d);assert.equal(all.average,900);assert.deepEqual(all.none,{count:6,amount:420});
+ assert.equal(sim(d,{category:'Travel'}).average,300);assert.equal(sim(d,{category:'Gifts'}).status,'no-spending');
+ assert.equal(sim(d,{wants:['Groceries','travel']}).average,50300); // custom list, any capitals
+ assert.equal(sim(d,{wants:[]}).status,'no-spending');
+});
+test('SIM currencies: each is simulated on its own, with its own history, and never combined',()=>{
+ const d=book([...SIX.map(k=>spend(k,1000,'Travel')),spend('2026-11',7000,'Travel',{account:'u'})],{accounts:[acct('u','Dollars','bank','USD',50000)]});
+ const p=sim(d), u=sim(d,{currency:'USD'});assert.deepEqual(p.currencies,['PKR','USD']);
+ assert.deepEqual([p.currency,p.average,p.months.length],['PKR',1000,6]);assert.deepEqual([u.currency,u.average,u.months.length],['USD',7000,1]);
+ // With nothing chosen, the first currency that has wants is used; a choice with no expenses left is ignored.
+ const only=book([spend('2026-11',5,'Groceries'),spend('2026-11',7000,'Travel',{account:'u'})],{accounts:d.accounts});assert.equal(sim(only).currency,'USD');assert.equal(sim(only,{currency:'PKR'}).status,'no-spending');assert.equal(sim(d,{currency:'EUR'}).currency,'PKR');
+});
+test('SIM projection: matches hand-worked figures and the standard formula',()=>{
+ const p=views('project');
+ // 100.00 a month at 12%: 100 × (1.01^12 − 1) ÷ 0.01 = 1,268.25
+ assert.deepEqual(p(10000,1200,1),[{year:1,contributed:120000,growth:6825,value:126825}]);
+ assert.equal(p(10000,1200,5).at(-1).value,816697); // 8,166.97
+ for(const monthly of [1,33,10000,123456789])for(const annual of [-2000,-550,50,1200,3000])for(const years of [1,5,23,40]){
+  const i=annual/120000, want=monthly*((1+i)**(12*years)-1)/i, got=p(monthly,annual,years);
+  if(want>Number.MAX_SAFE_INTEGER){assert.equal(got,null);continue}
+  assert.ok(Math.abs(got.at(-1).value-want)<=.5+want*1e-11,[monthly,annual,years,got.at(-1).value,want].join());assert.equal(got.length,years);
+ }
+});
+test('SIM projection: zero, negative and positive returns; growth always equals value less contributions',()=>{
+ const r=x=>sim(six(),x);
+ const zero=r({annual:0,years:3});assert.deepEqual(zero.result,{year:3,contributed:500000*36,growth:0,value:500000*36});
+ const down=r({annual:-1000});assert.ok(down.result.growth<0&&down.result.value>0);const up=r({});assert.ok(up.result.growth>0);
+ for(const x of [zero,down,up])x.years.forEach((y,i)=>{assert.equal(y.value,y.contributed+y.growth);assert.equal(y.contributed,x.monthly*12*(i+1));for(const v of Object.values(y))assert.ok(Number.isSafeInteger(v))});
+ // A shorter duration is exactly the start of a longer one.
+ assert.deepEqual(r({years:1}).years,up.years.slice(0,1));assert.deepEqual(r({years:40}).years.slice(0,5),up.years);assert.equal(r({years:40}).years.length,40);
+});
+test('SIM projection: 0% invests nothing, 100% invests the whole average, and huge results are refused, not wrong',()=>{
+ const none=sim(six(),{reduction:0});assert.equal(none.status,'ok');assert.equal(none.monthly,0);assert.deepEqual(none.result,{year:5,contributed:0,growth:0,value:0});
+ const all=sim(six(),{reduction:100});assert.equal(all.monthly,1000000);assert.equal(all.monthly,all.average);assert.equal(sim(six(),{reduction:33}).monthly,330000);
+ const huge=sim(book([spend('2026-11',m.MAX_CENTS,'Travel')]),{annual:3000,years:40,reduction:100});assert.equal(huge.status,'too-large');assert.equal(huge.result,null);
+ const h=withSim(book([spend('2026-11',m.MAX_CENTS,'Travel')]),{annual:3000,years:40,reduction:100});assert.match(h.html(),/The result is too large/);assert.doesNotMatch(h.html(),/NaN|null|undefined/);
+});
+test('SIM settings: suggested defaults, and each damaged value falls back on its own',()=>{
+ const clean=views('cleanSimSettings'), base=clean({});
+ assert.deepEqual(base,{category:'',currency:'',reduction:50,annual:1200,years:5,wants:['Eating out','Shopping','Subscriptions','Entertainment','Personal','Travel','Gifts']});
+ for(const bad of [null,5,'x',[],{reduction:101,annual:1.5,years:0,category:'Nope',currency:'XXX',wants:'no'},{reduction:'50',annual:1210,years:41}])assert.deepEqual(clean(bad),base);
+ assert.deepEqual(clean({reduction:20,years:99}),{...base,reduction:20});assert.deepEqual(clean({wants:['Tea','tea ','TEA','',7,'Books']}).wants,['Tea','Books']);
+});
+test('SIM pages: the Overview card and the simulator show the same figures and share every change',()=>{
+ const h=withSim(six()), text=h.saved.get(KEY), figures=()=>JSON.parse(h.run('JSON.stringify(simulation())'));
+ const agree=()=>{
+  const r=figures(), want=[r.monthly,r.result.value].map(n=>h.run('fmt('+n+',"PKR")'));
+  h.click('go',{view:'home'});const card=h.html().match(/<h2>What if\?<\/h2>[\s\S]*?<\/section>/)[0];h.click('go',{view:'sim'});const page=h.html();
+  for(const w of want){assert.ok(card.includes(w),w);assert.ok(page.includes(w),w)}
+  for(const w of [r.settings.annual/100+'%',r.settings.years+' year'])assert.ok(card.includes(w)&&page.includes(w),w);
+  // Tiles, chart and table end on the same numbers.
+  const {contributed,growth,value}=r.result, f=n=>h.run('fmt('+n+',"PKR")');
+  assert.ok(page.includes('Year '+r.settings.years+': total contributions '+f(contributed)+', estimated growth '+f(growth)+', projected value '+f(value)));
+  assert.ok(page.includes('<th scope="row">'+r.settings.years+'</th><td>'+f(contributed)+'</td><td>'+f(growth)+'</td><td>'+f(value)+'</td>'));
+  return r;
+ };
+ const first=agree();assert.equal(first.monthly,500000);
+ slide(h,'simReduction',80);slide(h,'simAnnual',-250);slide(h,'simYears',12);
+ assert.match(h.get('simResults').innerHTML,/80% of PKR/);const next=agree();assert.deepEqual([next.monthly,next.settings.annual,next.years.length],[800000,-250,12]);
+ // Settings survive a restart, and the financial data was never written.
+ const again=boot(h.saved);assert.deepEqual(JSON.parse(again.run('JSON.stringify(simulation())')),next);assert.equal(h.saved.get(KEY),text);
+ assert.doesNotMatch(m.exportBackup(JSON.parse(text)),/reduction|wants/);
+ h.click('simReset');assert.equal(figures().monthly,500000);
+});
+test('SIM pages: categories can be chosen, added and removed, and are escaped',()=>{
+ const h=withSim(book([...SIX.map(k=>spend(k,1000,'Eating out')),...SIX.map(k=>spend(k,500,'<b>Tea'))])), avg=()=>h.run('simulation().average');
+ h.click('go',{view:'sim'});assert.equal(avg(),1000);assert.match(h.html(),/&lt;b&gt;Tea/);assert.doesNotMatch(h.html(),/<b>Tea/);
+ h.click('simWant',{name:'<b>Tea'});assert.equal(avg(),1500);
+ h.get('content').events.change({target:{id:'simCategory',value:'<b>Tea'}});assert.equal(avg(),500);
+ h.click('simWant',{name:'<b>Tea'});assert.equal(avg(),1000);assert.equal(h.run('simSettings().category'),''); // a removed category can't stay selected
+ h.get('simNew').value='  coffee ';h.click('simAdd');assert.ok(JSON.parse(h.saved.get(KEY+'-simulator')).wants.includes('coffee'));
+ h.get('simNew').value='COFFEE';h.click('simAdd');assert.match(h.get('toast').textContent,/already counts/);
+});
+test('SIM pages: with too little data the card explains what is missing, and shows no projection',()=>{
+ const card=d=>withSim(d).html().match(/<h2>What if\?<\/h2>[\s\S]*?<\/section>/)[0];
+ assert.match(card(m.fresh()),/No spending to work with yet/);
+ const now=card(book([spend('2026-12',5000,'Travel')]));assert.match(now,/start in December 2026/);assert.match(now,/1 Jan 2027/);
+ const none=card(book([spend('2026-11',5000),spend('2026-10',5000)]));assert.match(none,/2 expenses in that time have no category/);assert.match(none,/data-action="simMissing"/);
+ for(const c of [now,none])assert.doesNotMatch(c,/could be worth|NaN|undefined/);
+ assert.match(withSim(six(),{reduction:0}).html(),/At a 0% reduction there is nothing to invest/);
+ const h=withSim(book([spend('2026-11',5000),spend('2026-10',100,'Travel')]));h.click('go',{view:'sim'});assert.match(h.html(),/Only 2 complete months/);
+ h.click('simMissing');assert.match(h.html(),/1 of 2 transactions match/); // straight to the expense that needs one
+ assert.doesNotMatch(boot(new Map([[KEY,'{']])).html(),/What if\?/);
+});
+test('SIM pages: every disclaimer is shown on the simulator, and a short one on the card',()=>{
+ const h=withSim(six());assert.match(h.html(),/Hypothetical, not guaranteed.*returns vary.*inflation, fees and taxes.*not investment advice/);
+ h.click('go',{view:'sim'});for(const re of [/hypothetical and not guaranteed/,/performance varies/,/Inflation, fees and taxes/,/what the money can buy/,/educational, not investment advice/])assert.match(h.html(),re);
+});
+test('SIM entries: a category is saved with an expense only, spelled one way, and can be edited and removed',()=>{
+ const h=boot();h.click('go',{view:'ledger'});h.click('add');h.submit({name:'Pizza',type:'Expense',amount:'5',date:TODAY,category:' eating OUT '});
+ assert.equal(h.get('error').textContent,'');const [r]=stored(h).ledger;assert.equal(r.category,'Eating out');assert.match(h.html(),/ · Eating out/);
+ h.click('edit',{id:r.id});assert.match(h.get('fields').innerHTML,/name="category" value="Eating out"/);h.submit({name:'Pizza',type:'Expense',amount:'5',date:TODAY,category:''});assert.equal('category' in stored(h).ledger[0],false);
+ h.click('add');h.submit({name:'Pay',type:'Income',amount:'5',date:TODAY,category:'Travel'});assert.equal('category' in stored(h).ledger[1],false);
+ h.click('add');h.submit({name:'x',type:'Expense',amount:'5',date:TODAY,category:'y'.repeat(80)});assert.match(h.get('error').textContent,/category/);assert.equal(stored(h).ledger.length,2);
+});
+test('SIM entries: Version 1 categories count, and saving an imported expense makes its category part of the data',()=>{
+ const h=legacyBoot(old({tx:[tx('a',{cat:'Eating out',date:'2026-11-05',amount:20}),tx('b',{cat:'Food',date:'2026-11-06'})]}));migrateIn(h);
+ assert.equal(h.run('simulation().average'),2000);h.click('go',{view:'ledger'});
+ h.click('edit',{id:'frsv1-tx-a'});assert.match(h.get('fields').innerHTML,/value="Eating out"/);h.submit({name:'Tx a',type:'Expense',amount:'20',date:'2026-11-05',category:'Eating out'});
+ assert.equal(stored(h).ledger[0].category,'Eating out');assert.equal(h.run('simulation().average'),2000);assert.doesNotMatch(h.html(),/Eating out · category in Version 1/);
+});
+test('SIM sample mode: has a working projection and its own settings; blocked storage still works for the session',()=>{
+ const h=withSim(six());h.get('demo').onclick();assert.match(h.html(),/could be worth about/);h.click('go',{view:'sim'});slide(h,'simYears',9);assert.equal(h.run('simulation().years.length'),9);
+ h.get('demo').onclick();assert.equal(h.run('simulation().years.length'),5);assert.equal(h.saved.has(KEY+'-simulator'),false);assert.deepEqual(m.validateData(JSON.parse(h.run('JSON.stringify(sample())'))),[]);
+ const b=boot(new Map(),{storage:{getItem:k=>k===KEY?JSON.stringify(six()):null,setItem(){throw Error('no')}}});b.click('go',{view:'sim'});slide(b,'simYears',2);assert.equal(b.run('simulation().years.length'),2);assert.match(b.get('toast').textContent,/didn’t save the simulator settings/);
 });

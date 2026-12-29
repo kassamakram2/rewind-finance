@@ -13,21 +13,27 @@ function axisTop(n){
 const share=(n,top)=>top>0?(100*n/top).toFixed(2):'0';
 const legendKey=items=>'<div class="legend">'+items.map(([cls,name])=>'<span><i class="'+cls+'"></i>'+name+'</span>').join('')+'</div>';
 
+// Groups of columns that share one scale, each with a tooltip. items: {id,name,short,label,bars:[[class,amount]],rows:[[class,name,text]]}
+// wide: the tooltips hold long amounts, so on a phone they are centred over the chart instead of over a column.
+function columnChart(items,top,label,wide=false){
+ const columns=items.map(m=>'<div class="month" data-month="'+m.id+'" tabindex="0" role="img" aria-label="'+esc(m.label)+'"><div class="bars">'+m.bars.map(([cls,n])=>'<i class="'+cls+'" style="height:'+share(n,top)+'%"></i>').join('')+'</div><span>'+m.short+'</span>'+
+  '<div class="tip"><b>'+m.name+'</b>'+m.rows.map(([cls,name,text])=>'<span>'+(cls?'<i class="'+cls+'"></i>':'')+name+'<em>'+text+'</em></span>').join('')+'</div></div>').join('');
+ return '<div class="flow'+(wide?' wide-tips':'')+'" role="group" aria-label="'+label+'"><div class="axis" aria-hidden="true"><span>'+shortMoney(top)+'</span><span>'+shortMoney(top/2)+'</span><span>0</span></div><div class="months" style="grid-template-columns:repeat('+items.length+',minmax(0,1fr))">'+columns+'</div></div>';
+}
 function flowChart(d,today){
  const options=flowCurrencies(d,today), title='Income vs. expenses';
  if(!options.length)return panel(title,emptyState('ledger','No income or expenses in the last six months','Record what comes in and goes out to see each month side by side.',controls('new','Add transaction',attr('view','ledger'),'primary')));
  const currency=options.includes(flowCurrency)?flowCurrency:options[0], months=monthlyFlow(d,today,currency,FLOW_MONTHS);
  const top=axisTop(Math.max(...months.flatMap(m=>[m.income,m.expense])));
  const picker=options.length>1?'<label class="pick">Currency <select id="flowCurrency">'+options.map(c=>'<option'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select></label>':'';
- const columns=months.map(m=>{
+ const items=months.map(m=>{
   const name=monthName(m.key,'long'), a=fmt(m.income,currency), b=fmt(m.expense,currency), net=fmt(m.net,currency);
-  return '<div class="month" data-month="'+m.key+'" tabindex="0" role="img" aria-label="'+esc(name+': income '+a+', expenses '+b+', net '+net)+'"><div class="bars"><i class="s1" style="height:'+share(m.income,top)+'%"></i><i class="s2" style="height:'+share(m.expense,top)+'%"></i></div><span>'+monthName(m.key,'short')+'</span>'+
-  '<div class="tip"><b>'+name+'</b><span><i class="s1"></i>Income<em>'+a+'</em></span><span><i class="s2"></i>Expenses<em>'+b+'</em></span><span>Net<em>'+net+'</em></span></div></div>';
- }).join('');
+  return {id:m.key,name,short:monthName(m.key,'short'),label:name+': income '+a+', expenses '+b+', net '+net,bars:[['s1',m.income],['s2',m.expense]],rows:[['s1','Income',a],['s2','Expenses',b],['','Net',net]]};
+ });
  const table='<details><summary>Show as table</summary><div class="scroll" tabindex="0" role="region" aria-label="Income and expenses table"><table><thead><tr><th scope="col">Month</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Net</th></tr></thead><tbody>'+
   months.map(m=>'<tr><th scope="row">'+monthName(m.key,'long')+'</th><td>'+fmt(m.income,currency)+'</td><td>'+fmt(m.expense,currency)+'</td><td>'+fmt(m.net,currency)+'</td></tr>').join('')+'</tbody></table></div></details>';
  return panel(title,'<div class="muted">Last six months in '+currency+', this month to date. Transfers excluded'+(options.length>1?'; other currencies are shown separately':'')+'.</div>'+legendKey([['s1','Income'],['s2','Expenses']])+
-  '<div class="flow" role="group" aria-label="Income and expenses by month in '+currency+'"><div class="axis" aria-hidden="true"><span>'+shortMoney(top)+'</span><span>'+shortMoney(top/2)+'</span><span>0</span></div><div class="months">'+columns+'</div></div>'+table,picker);
+  columnChart(items,top,'Income and expenses by month in '+currency)+table,picker);
 }
 function holdingsChart(d,limit=Infinity){
  const all=holdings(d), title='Investment performance', currency=d.settings.currency;

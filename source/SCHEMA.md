@@ -1,4 +1,4 @@
-# Data schema — version 3
+# Data schema — version 4
 
 All money is stored as integer cents (`Number.isSafeInteger`). Amounts are limited to ±999,999,999,999 cents
 (the largest value the entry form accepts). Dates are `YYYY-MM-DD` strings that must be real calendar dates.
@@ -6,12 +6,12 @@ Validation is strict: required fields must be present, unknown fields are reject
 reported with its record number. Nothing is dropped or repaired silently.
 
 ```
-{ version: 3,
+{ version: 4,
   settings: { currency },            // workspace currency, one of PKR USD GBP EUR AED CAD
   accounts: [Account], invest: [Investment], ledger: [Transaction], loans: [Loan] }
 ```
 
-## Account (new in version 3)
+## Account (added in version 3)
 | field | rule |
 |---|---|
 | `id` | text, 1–100 chars, unique among accounts |
@@ -30,7 +30,9 @@ An account can't switch between `credit` and a non-credit type after creation, b
 meaning of its opening balance. Moving between the four non-credit types is allowed.
 
 ## Transaction (extended)
-`{ id, name, type: Income|Expense|Transfer, date, amount (≥ 1 cent), account?, from?, to? }`
+`{ id, name, type: Income|Expense|Transfer, date, amount (≥ 1 cent), account?, from?, to?, category? }`
+
+- `category` (new in version 4): optional, only on an `Expense`. Text of 1–70 chars with no spaces around it.
 
 - `Income` / `Expense`: optional `account`. No `from` or `to`.
 - `Transfer`: no `account`. Either both `from` and `to`, or neither. Neither is allowed only for transfers
@@ -85,6 +87,7 @@ they don't lock it. Existing amounts are never converted or re-labelled.
 |---|---|
 | 1 → 2 | top-level `currency` moved into `settings.currency` |
 | 2 → 3 | adds `accounts: []`. Existing transactions are unchanged and remain valid with no account (old transfers become "transfers without accounts") |
+| 3 → 4 | allows `category` on expenses. No record is changed |
 
 Each step refuses data that already has the field it would add. Unknown fields are carried forward so
 validation reports them. On load, older data is upgraded in memory and the original text is kept in the browser
@@ -95,9 +98,9 @@ newer version is never modified.
 
 ## Backups
 The backup envelope is unchanged (`format: financial-regret-simulator-backup`, `formatVersion: 1`). It carries
-the full version 3 data: accounts, references, currencies and all history. Backups and saved data from versions
-1 and 2 are upgraded on import. A version 3 backup can't be opened by the version 2 app; it reports a newer
-version and changes nothing.
+the full version 4 data: accounts, references, currencies, categories and all history. Backups and saved data from
+versions 1 to 3 are upgraded on import. A version 4 backup can't be opened by an older copy of the app; it reports a
+newer version and changes nothing.
 
 ## Importing from the Version 1 app
 The older standalone app stores `{ mode, theme, sample, mine }` under the browser key `frs-v1`. That key is only
@@ -108,7 +111,7 @@ ever read. This is separate from Migrations above, whose "version 1" is an old f
 |---|---|
 | `mine.cur` | `settings.currency` (never converted or relabelled) |
 | `tx`: `id name type date amount` | `ledger`: ID `frsv1-tx-<id>`, same name, type and date, amount in minor units |
-| `tx.cat` | no field. The original is kept in the import record (below) and shown beside the entry |
+| `tx.cat` | not written to `category` on import. The original is kept in the import record (below), shown beside the entry and used by the category filter and the Regret Simulator. Editing and saving an expense stores it as `category` |
 | `inv`: `id name type cost value date` | `invest`: ID `frsv1-inv-<id>`. Types `Gold` and `Savings scheme` become `Other`; the original type is kept in the import record and shown beside the entry |
 | `loans`: `id name dir amount date` | `loans`: ID `frsv1-loans-<id>`, `dir` → `direction` |
 | `loans.reps[]`: `amount date` | `payments[]`, same order. The repayment's internal `id` has no equivalent |
@@ -130,7 +133,6 @@ ever read. This is separate from Migrations above, whose "version 1" is an old f
   in the data was removed, so it is imported again only if you choose "Include removed entries". It is updated on load and after
   each import, so restoring a backup re-adds the IDs in that backup, and originals too if Version 1 still has matching entries.
   Undoing an import removes that import's entries from it. A damaged record is copied aside before a new one is started.
-  Carrying this in backups would need a version 4 schema, which older copies of the app couldn't open.
 - **Saving:** a safety copy is stored as `finregret-tracker-v2-before-v1-import-<timestamp>` and read back before
   confirmation is asked. The combined dataset is checked, saved in one write, then read back and compared. If that
   fails, the previous data is put back.
@@ -140,3 +142,11 @@ Kept apart from the data above, never in backups, and safe to delete:
 - `finregret-tracker-v2-theme`: `light`, `dark` or `system`.
 - `finregret-tracker-v2-read-notices`: a list of the IDs of notifications that were read. An ID includes the details that
   matter (such as the follow-up date), so a changed situation shows as unread.
+- `finregret-tracker-v2-simulator`: Regret Simulator settings, `{ category, currency, reduction, annual, years, wants }`.
+  `annual` is in hundredths of a percent (1200 is 12%). An invalid value falls back to its default on its own.
+
+## Regret Simulator calculation
+Pure functions in whatif.js, never stored. `average` = eligible spending ÷ complete months (up to six, starting from the
+currency's first entry), `monthly` = `average` × reduction %, each rounded to the nearest minor unit. Each month the running
+value grows by `annual ÷ 12` and then `monthly` is added, in whole-number (BigInt) steps of 10⁻¹² of a minor unit. Growth is
+the projected value less total contributions. A result too large to be exact is refused.

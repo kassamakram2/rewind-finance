@@ -4,7 +4,7 @@ p = Path(__file__).parent
 out = p.parent / 'index.html'
 read = lambda name: (p / name).read_text(encoding='utf-8')
 # The app script is these files joined in this order. theme.js is separate: it runs in <head>, before anything is drawn.
-scripts = ['model.js', 'insights.js', 'parts.js', 'charts.js', 'search.js', 'filters.js', 'notices.js', 'ui.js']
+scripts = ['model.js', 'insights.js', 'parts.js', 'charts.js', 'search.js', 'filters.js', 'notices.js', 'whatif.js', 'simulator.js', 'ui.js']
 html = '''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financial Regret Simulator · Personal Finance</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
