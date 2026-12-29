@@ -66,7 +66,19 @@ function lockedNotice(){toast('Your saved data needs attention first. Use Backup
 function download(name,text,type){
  const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function nav(target){view=target;legacy.report=null;toast('');render()}
+function nav(target){view=target;entering=true;legacy.report=null;toast('');render();window.scrollTo?.(0,0)}
+// Opens a record's page and moves to it, clearing filters that could hide it.
+function goRecord(target,recordId){
+ if(target==='ledger'){
+  resetFilter();
+  const at=filterLedger(data(),ledgerFilter).findIndex(r=>r.id===recordId);
+  ledgerLimit=Math.max(LEDGER_PAGE,at+1);
+ }
+ nav(target);
+ const row=[...$('content').querySelectorAll('[data-rec]')].find(el=>el.dataset.rec===target+':'+recordId);
+ if(!row){$('title').focus();return}
+ row.className+=' found';row.focus();row.scrollIntoView({block:'center'});
+}
 const titles={
  home:['Your money, in one place','See what you’ve invested, what’s changed, and who owes you.'],
  invest:['Investments','Track what you put in and what your holdings are worth now.'],
@@ -75,31 +87,48 @@ const titles={
  loans:['Loans & debts','Track money you lent or borrowed, and log each repayment.']
 };
 const controls=(action,label,extra='',cls='secondary')=>'<button type="button" class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+// Tells repeated buttons apart for screen readers, for example “Edit, Rent”.
+const named=(text,r)=>' aria-label="'+esc(text+', '+r.name)+'"';
 const attr=(k,v)=>'data-'+k+'="'+esc(v)+'"';
-const tile=(name,n,note,cls='',currency)=>'<article class="tile"><span>'+name+'</span><strong class="'+cls+'">'+fmt(n,currency)+'</strong><small>'+note+'</small></article>';
+// --n is the amount's length, so the stylesheet can size it to stay on one line and never split a number.
+const tile=(name,n,note,cls='',currency,symbol='')=>'<article class="tile" style="--n:'+fmt(n,currency).length+'">'+(symbol?'<i class="chip">'+icon(symbol)+'</i>':'')+'<span>'+name+'</span><strong class="'+cls+'">'+fmt(n,currency)+'</strong><small>'+note+'</small></article>';
 const blank=s=>'<p class="blank">'+s+'</p>';
 function reminderRows(){
  const t=today();
  const loans=data().loans.map(l=>[l,nextReminder(l)]).filter(([,date])=>date).sort((a,b)=>a[1].localeCompare(b[1]));
- return loans.length?loans.map(([l,d])=>'<div class="row"><div><h3>'+esc(l.name)+'</h3><div><span class="money">'+fmt(remaining(l))+'</span> outstanding</div><div class="'+(d<=t?'warn':'muted')+'">'+(d<=t?'Follow-up due · ':'Next follow-up · ')+dateLabel(d)+'</div></div><div class="actions">'+(d<=t?controls('ack','Mark followed up',attr('id',l.id)):controls('calendar','Calendar file',attr('id',l.id)))+'</div></div>').join(''):blank('No active lending reminders. Add money you lent to start a 15-day schedule.');
+ return loans.length?rowList(loans.map(([l,d])=>'<li class="row"><div><h3>'+esc(l.name)+'</h3><div><span class="money">'+fmt(remaining(l))+'</span> outstanding</div><div class="'+(d<=t?'warn':'muted')+'">'+(d<=t?'Follow-up due · ':'Next follow-up · ')+dateLabel(d)+'</div></div><div class="actions">'+(d<=t?controls('ack','Mark followed up',attr('id',l.id)+named('Mark followed up',l)):controls('calendar','Calendar file',attr('id',l.id)+named('Calendar file',l)))+'</div></li>')):blank('No active lending reminders. Add money you lent to start a 15-day schedule.');
 }
 function alertRows(){
  const f=flags(data(),today());
- return f.length?f.map(a=>'<div class="row"><div><h3 class="warn">'+esc(a.title)+'</h3><div class="muted">'+esc(a.body)+'</div></div></div>').join(''):blank(data().invest.length?'No concentration or older-value flags in the entries you’ve added. This doesn’t assess overall investment risk.':'Add an investment to see portfolio checks.');
+ return f.length?rowList(f.map(a=>'<li class="row"><div><h3 class="warn">'+icon('warning')+' '+esc(a.title)+'</h3><div class="muted">'+esc(a.body)+'</div></div></li>')):blank(data().invest.length?'No concentration or older-value flags in the entries you’ve added. This doesn’t assess overall investment risk.':'Add an investment to see portfolio checks.');
 }
 function panel(title,body,action=''){return '<section class="panel"><div class="bar"><h2>'+title+'</h2>'+action+'</div>'+body+'</section>'}
-function overview(){
- const s=summary(data(),today()), sign=s.profit<0?'negative':s.profit>0?'positive':'';
- const rate=s.invested?' · '+(100*s.profit/s.invested).toFixed(1)+'%':'';
+// Account totals, one block per currency. Currencies are never added together. Lines that are zero are left out.
+function accountSummary(){
+ const groups=accountTotals(data(),today()), line=(name,n,c,cls='')=>n||cls==='big'?'<div><dt>'+name+'</dt><dd class="'+cls+'">'+fmt(n,c)+'</dd></div>':'';
+ return panel('Accounts',groups.length?groups.map(g=>'<h3 class="eyebrow">'+esc(g.currency)+'</h3><dl class="sums">'+line('Available cash',g.available,g.currency,'big')+line('Bank',g.bank,g.currency)+line('Savings',g.savings,g.currency)+line('Cash',g.cash,g.currency)+line('Investment accounts (cash held)',g.investment,g.currency)+line('Credit owed',g.creditOwed,g.currency,g.creditOwed>0?'negative':'')+'</dl>').join('')+(groups.length>1?'<div class="muted">Each currency is shown on its own. Nothing is converted.</div>':''):
+  emptyState('wallet','No accounts yet','Add your bank, savings, cash or credit accounts to see balances here.',controls('new','Add account',attr('view','accounts'),'primary')),groups.length?controls('go','View accounts',attr('view','accounts')):'');
+}
+function recentPanel(){
+ const d=data(), cur=currencyOf(d), rows=newestFirst(d.ledger).slice(0,6);
+ return panel('Recent transactions',rows.length?rowList(rows.map(r=>txRow(r,cur,''))):emptyState('ledger','No transactions yet','Your latest income, expenses and transfers will appear here.'),rows.length?controls('go','View all',attr('view','ledger')):'');
+}
+function currencyPanel(){
  const curr=data().settings.currency;
- const fixed=currencyFixed(), other=otherCurrencyCount(data(),today());
- return '<div class="tiles">'+tile('Total invested',s.invested,'Cost of current holdings')+tile('Portfolio value',s.value,'Latest values you entered')+
- tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign)+tile('People owe you',s.owed,'Outstanding personal loans')+
- tile('You owe',s.owing,'Outstanding debts')+tile('Monthly income less expenses',s.incoming-s.outgoing,'Transfers excluded'+otherNote(other))+'</div><div class="cols">'+
- panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
- panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div>'+
- panel('Workspace currency',fixed?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.'+(undoHoldsCurrency()&&!currencyLocked(data())?' Undo can still restore a deleted entry recorded in '+esc(curr)+', so the currency can’t change until you close the app.':'')+'</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency" style="width:auto;display:inline-block;margin:0">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>')+
- backupPanel()+legacyPanel();
+ return panel('Workspace currency',currencyFixed()?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.'+(undoHoldsCurrency()&&!currencyLocked(data())?' Undo can still restore a deleted entry recorded in '+esc(curr)+', so the currency can’t change until you close the app.':'')+'</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>');
+}
+function overview(){
+ const d=data(), s=summary(d,today()), net=s.incoming-s.outgoing, sign=n=>n<0?'negative':n>0?'positive':'';
+ const rate=s.invested?' · '+(100*s.profit/s.invested).toFixed(1)+'%':'', note='This month'+otherNote(otherCurrencyCount(d,today()));
+ const start=!locked()&&!recordCount(d)?'<section class="panel start"><div><h2>Start with your own numbers</h2><p class="muted">Add an account, a transaction, an investment or a loan. To look around first, choose “Try sample data”.</p></div><div class="actions">'+controls('new','Add account',attr('view','accounts'),'primary')+controls('new','Add transaction',attr('view','ledger'))+controls('new','Add investment',attr('view','invest'))+controls('new','Add loan or debt',attr('view','loans'))+'</div></section>':'';
+ // Damaged saved data comes first, because nothing else on the page is meaningful until it is resolved.
+ return (locked()?backupPanel():'')+start+'<div class="tiles four">'+
+  tile('Monthly income',s.incoming,note,'',undefined,'in')+tile('Monthly expenses',s.outgoing,note,'',undefined,'out')+tile('Net cash flow',net,'Income less expenses · transfers excluded',sign(net),undefined,'wallet')+tile('Portfolio value',s.value,'Latest values you entered','',undefined,'invest')+
+  tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign(s.profit),undefined,'invest')+tile('Total invested',s.invested,'Cost of current holdings','',undefined,'coins')+tile('People owe you',s.owed,'Outstanding personal loans','',undefined,'loan')+tile('You owe',s.owing,'Outstanding debts','',undefined,'loan')+'</div>'+
+  '<div class="cols wide"><div class="stack">'+flowChart(d,today())+holdingsChart(d,CHART_HOLDINGS)+recentPanel()+'</div><div class="stack">'+accountSummary()+
+  panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
+  panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div></div>'+
+  currencyPanel()+(locked()?'':backupPanel())+legacyPanel();
 }
 const problemList=(lines,limit=8)=>'<ul class="problems">'+lines.slice(0,limit).map(s=>'<li>'+esc(s)+'</li>').join('')+(lines.length>limit?'<li>…and '+(lines.length-limit)+' more.</li>':'')+'</ul>';
 function backupPanel(){
@@ -115,12 +144,10 @@ function backupPanel(){
   '<div class="actions">'+controls('export','Export backup')+controls('import','Import backup','','primary')+'</div>');
 }
 function investPage(){
- const all=data().invest;
- const rows=all.map(i=>{
-  const pl=i.value-i.cost;
-  return '<div class="row"><div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+originalNote(i,'type','type')+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(pl<0?'negative':'positive')+'">'+fmt(pl)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id))+controls('remove','Delete',attr('id',i.id),'secondary danger')+'</div></div>';
- }).join('');
- return '<div class="cols">'+panel('Holdings',rows||blank('No holdings yet. Add what you paid and today’s estimated value.'),controls('add','Add investment','','primary'))+panel('Portfolio checks',alertRows())+'</div>';
+ const d=data(), s=summary(d,today());
+ const rows=d.invest.map(i=>rowStart('invest',i.id)+'<div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+originalNote(i,'type','type')+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(i.value<i.cost?'negative':'positive')+'">'+fmt(i.value-i.cost)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id)+named('Edit / update value',i))+controls('remove','Delete',attr('id',i.id)+named('Delete',i),'secondary danger')+'</div></li>');
+ return '<div class="tiles">'+tile('Total invested',s.invested,'Cost of current holdings')+tile('Portfolio value',s.value,'Latest values you entered')+tile('Investment gain / loss',s.profit,'Unrealized · excludes income',s.profit<0?'negative':s.profit>0?'positive':'')+'</div>'+
+  '<div class="cols wide"><div class="stack">'+panel('Holdings',rows.length?rowList(rows):emptyState('invest','No holdings yet','Add what you paid and today’s estimated value.'),controls('add','Add investment','','primary'))+(rows.length?holdingsChart(d):'')+'</div>'+panel('Portfolio checks',alertRows())+'</div>';
 }
 const otherNote=n=>n?' · '+n+' in other currencies not included':'';
 const TYPE_LABEL={cash:'Cash',bank:'Bank',savings:'Savings',investment:'Investment',credit:'Credit'};
@@ -130,12 +157,13 @@ function txAccounts(r){
  if(r.from)return ' · '+accountName(r.from)+' → '+accountName(r.to);
  return r.type==='Transfer'&&data().accounts.length?' · no accounts (recorded before accounts)':'';
 }
-const txRow=(r,cur,actions)=>'<div class="row"><div><h3>'+esc(r.name)+'</h3><div class="muted">'+esc(r.type)+' · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></div>';
+const txRow=(r,cur,actions)=>rowStart('ledger',r.id)+'<div><h3>'+esc(r.name)+'</h3><div class="muted"><span class="tag '+r.type.toLowerCase()+'">'+esc(r.type)+'</span> · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></li>';
 function ledgerPage(){
- const dataRows=[...data().ledger].sort((a,b)=>b.date.localeCompare(a.date));
- const s=summary(data(),today()), cur=currencyOf(data()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
+ const categories=ledgerCategories(data(),categoryOf);
+ if(!categories.includes(ledgerFilter.category))ledgerFilter.category='';
+ const s=summary(data(),today()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
  return '<div class="tiles">'+tile('Income this month',s.incoming,note)+tile('Expenses this month',s.outgoing,note)+tile('Net this month',s.incoming-s.outgoing,'Transfers excluded')+'</div>'+
- panel('Transaction history',dataRows.map(r=>txRow(r,cur,+controls('edit','Edit',attr('id',r.id))+controls('remove','Delete',attr('id',r.id),'secondary danger'))).join('')||blank('No transactions yet.'),controls('add','Add transaction','','primary'));
+ panel('Transaction history',(data().ledger.length?filterBar(categories):'')+'<div id="ledgerRows">'+ledgerRows()+'</div>',controls('add','Add transaction','','primary'));
 }
 function accountsPage(){
  const d=data(), t=today(), bal=accountBalances(d,t), cur=currencyOf(d), groups=accountTotals(d,t);
@@ -145,26 +173,40 @@ function accountsPage(){
  const owed=(n,c)=>n<=0?fmt(0-n,c)+' owed':fmt(n,c)+' in credit';
  const row=a=>{
   const b=bal.get(a.id);
-  return '<div class="row"><div><h3>'+esc(a.name)+'</h3><div class="muted">'+TYPE_LABEL[a.type]+' · '+esc(a.currency)+' · Opening '+(a.type==='credit'?owed(a.opening,a.currency):fmt(a.opening,a.currency))+' on '+dateLabel(a.openingDate)+'</div>'+
+  return rowStart('accounts',a.id)+'<div><h3>'+esc(a.name)+'</h3><div class="muted">'+TYPE_LABEL[a.type]+' · '+esc(a.currency)+' · Opening '+(a.type==='credit'?owed(a.opening,a.currency):fmt(a.opening,a.currency))+' on '+dateLabel(a.openingDate)+'</div>'+
   (a.description?'<div class="muted">'+esc(a.description)+'</div>':'')+'<div><strong>'+(a.type==='credit'?owed(b,a.currency):fmt(b,a.currency))+'</strong></div></div><div class="actions">'+
-  (a.archived?controls('reactivate','Reactivate',attr('id',a.id)):controls('edit','Edit',attr('id',a.id))+controls('archive','Archive',attr('id',a.id)))+controls('remove','Delete',attr('id',a.id),'secondary danger')+'</div></div>';
+  (a.archived?controls('reactivate','Reactivate',attr('id',a.id)+named('Reactivate',a)):controls('edit','Edit',attr('id',a.id)+named('Edit',a))+controls('archive','Archive',attr('id',a.id)+named('Archive',a)))+controls('remove','Delete',attr('id',a.id)+named('Delete',a),'secondary danger')+'</div></li>';
  };
  const active=d.accounts.filter(a=>!a.archived), archived=d.accounts.filter(a=>a.archived), recent=recentAccountTransactions(d);
- return totals+'<div class="cols">'+panel('Your accounts',active.map(row).join('')||blank('No active accounts. Add the cash, bank, savings, investment or credit accounts you want to track.'),controls('add','Add account','','primary'))+
- panel('Recent account transactions','<div class="muted">Investment holdings stay on the Investments page and aren’t added to account totals.</div>'+(recent.map(r=>txRow(r,cur,'')).join('')||blank('Transactions linked to an account will appear here.')))+'</div>'+
- (archived.length?panel('Archived accounts','<div class="muted">Archived accounts keep their transaction history and can’t receive new transactions.</div>'+archived.map(row).join('')):'');
+ return totals+'<div class="cols">'+panel('Your accounts',active.length?rowList(active.map(row)):emptyState('wallet','No active accounts','Add the cash, bank, savings, investment or credit accounts you want to track.'),controls('add','Add account','','primary'))+
+ panel('Recent account transactions','<div class="muted">Investment holdings stay on the Investments page and aren’t added to account totals.</div>'+(recent.length?rowList(recent.map(r=>txRow(r,cur,''))):blank('Transactions linked to an account will appear here.')))+'</div>'+
+ (archived.length?panel('Archived accounts','<div class="muted">Archived accounts keep their transaction history and can’t receive new transactions.</div>'+rowList(archived.map(row))):'');
 }
 function loansPage(){
- const all=data().loans;
+ const all=data().loans, s=summary(data(),today()), t=today(), due=all.filter(l=>{const n=nextReminder(l);return n&&n<=t}).length;
  const rows=all.map(l=>{
  const left=remaining(l);
- const history=l.payments.length?'<details><summary>'+l.payments.length+' repayment'+(l.payments.length===1?'':'s')+'</summary><ul>'+l.payments.map((p,i)=>'<li>'+dateLabel(p.date)+' · '+fmt(p.amount)+' '+controls('undo','Remove',attr('id',l.id)+' '+attr('index',i),'secondary danger')+'</li>').join('')+'</ul></details>':'';
- return '<div class="row"><div><h3>'+esc(l.name)+'</h3><div class="muted">'+(l.direction==='lent'?'You lent':'You borrowed')+' '+fmt(l.amount)+' on '+dateLabel(l.date)+'</div><div><strong>'+(left?fmt(left)+' outstanding':'Paid in full')+'</strong></div>'+history+'</div><div class="actions">'+(left?controls('payment','Record repayment',attr('id',l.id),'primary'):'')+controls('edit','Edit',attr('id',l.id))+controls('remove','Delete',attr('id',l.id),'secondary danger')+'</div></div>';
- }).join('');
- return '<div class="cols">'+panel('Your loans and debts',rows||blank('Keep track of what friends owe you and what you owe others.'),controls('add','Add loan or debt','','primary'))+
+ const history=l.payments.length?'<details><summary>'+l.payments.length+' repayment'+(l.payments.length===1?'':'s')+'</summary><ul>'+l.payments.map((p,i)=>'<li>'+dateLabel(p.date)+' · '+fmt(p.amount)+' '+controls('undo','Remove',attr('id',l.id)+' '+attr('index',i)+' aria-label="Remove repayment of '+esc(fmt(p.amount))+' on '+dateLabel(p.date)+'"','secondary danger')+'</li>').join('')+'</ul></details>':'';
+ return rowStart('loans',l.id)+'<div><h3>'+esc(l.name)+'</h3><div class="muted">'+(l.direction==='lent'?'You lent':'You borrowed')+' '+fmt(l.amount)+' on '+dateLabel(l.date)+'</div><div><strong>'+(left?fmt(left)+' outstanding':'Paid in full')+'</strong>'+(l.payments.length?' · '+fmt(paid(l))+' repaid':'')+'</div><div class="track" aria-hidden="true"><i style="width:'+share(paid(l),l.amount)+'%"></i></div>'+history+'</div><div class="actions">'+(left?controls('payment','Record repayment',attr('id',l.id)+named('Record repayment',l),'primary'):'')+controls('edit','Edit',attr('id',l.id)+named('Edit',l))+controls('remove','Delete',attr('id',l.id)+named('Delete',l),'secondary danger')+'</div></li>';
+ });
+ return '<div class="tiles">'+tile('People owe you',s.owed,'Outstanding personal loans')+tile('You owe',s.owing,'Outstanding debts')+'<article class="tile"><span>Follow-ups due</span><strong class="'+(due?'warn':'')+'">'+due+'</strong><small>'+(due?'Ready to check in':'Nothing due')+'</small></article></div><div class="cols wide">'+panel('Your loans and debts',rows.length?rowList(rows):emptyState('loan','No loans or debts','Keep track of what friends owe you and what you owe others.'),controls('add','Add loan or debt','','primary'))+
  panel('15-day follow-ups','<div class="muted">The schedule starts on the lending date. Partial repayments reduce the next reminder amount; full repayment stops reminders. Calendar files add only the next reminder, and must be removed from your calendar separately if repaid.</div>'+reminderRows())+'</div>';
 }
+// Redrawing replaces the page, so remember which button or box had focus and which sections were open, then put them back.
+let entering=true, shownView='';
+function pageState(){
+ const box=$('content'), a=document.activeElement, inside=!!a&&a!==box&&box.contains(a);
+ return {open:shownView===view?[...box.querySelectorAll('details[open]>summary')].map(x=>x.textContent):[],inside,id:inside?a.id:'',key:inside?JSON.stringify(a.dataset):''};
+}
+function restorePage(was){
+ const box=$('content');
+ for(const x of box.querySelectorAll('details>summary'))if(was.open.includes(x.textContent))x.parentElement.open=true;
+ if(!was.inside)return;
+ const same=was.id?$(was.id):was.key==='{}'?null:[...box.querySelectorAll('button,[data-rec],[data-month]')].find(x=>JSON.stringify(x.dataset)===was.key);
+ (same||$('title')).focus({preventScroll:true});
+}
 function render(){
+ const was=pageState();
  const [title,sub]=titles[view];
  $('section').textContent=view==='home'?'Overview':title;
  $('title').textContent=title;$('subtitle').textContent=sub;
@@ -176,15 +218,24 @@ function render(){
  $('undo').hidden=!last;$('undo').textContent=last?(last.type==='import'?'Undo import':'Undo delete'):'Undo';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'true':'false'));
  $('content').innerHTML={home:overview,accounts:accountsPage,invest:investPage,ledger:ledgerPage,loans:loansPage}[view]();
+ // Entrance animations play when a page opens, not on every update.
+ $('content').className=entering?'enter':'';entering=false;shownView=view;
+ renderNotices();restorePage(was);
 }
 function sample(){
  const t=today(),d=fresh(),base=shift(t,-21);
  d.invest=[{id:'s1',name:'Sample Equity Fund',type:'Fund',date:t,cost:10000000,value:11800000},{id:'s2',name:'Sample Savings Fund',type:'Fund',date:t,cost:5500000,value:5900000}];
- const opened=shift(t,-30);
+ const opened=shift(t,-200);
  d.accounts=[{id:'s8',name:'Sample bank account',type:'bank',currency:d.settings.currency,opening:15000000,openingDate:opened,created:opened,archived:false},
   {id:'s9',name:'Sample savings account',type:'savings',currency:d.settings.currency,opening:20000000,openingDate:opened,created:opened,archived:false},
   {id:'s10',name:'Sample credit card',type:'credit',currency:d.settings.currency,opening:-2500000,openingDate:opened,created:opened,archived:false}];
  d.ledger=[{id:'s3',name:'Sample paycheck',date:t,type:'Income',amount:9000000,account:'s8'},{id:'s4',name:'Sample household expense',date:t,type:'Expense',amount:1200000,account:'s10'},{id:'s5',name:'Sample savings transfer',date:t,type:'Transfer',amount:1000000,from:'s8',to:'s9'}];
+ // Five earlier months, so the income chart has a history to show.
+ const [y,mo]=t.split('-').map(Number);
+ [7850000,6420000,8100000,7075000,6890000].forEach((spent,i)=>{
+  const k=y*12+mo-2-i, date=Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0')+'-05';
+  d.ledger.push({id:'sp'+i,name:'Sample paycheck',date,type:'Income',amount:9000000,account:'s8'},{id:'sh'+i,name:'Sample rent and bills',date,type:'Expense',amount:spent,account:'s8'});
+ });
  d.loans=[{id:'s6',name:'Sample friend',date:base,direction:'lent',amount:2000000,checked:0,payments:[{date:shift(t,-4),amount:500000}]},{id:'s7',name:'Sample personal debt',date:shift(t,-11),direction:'borrowed',amount:3800000,checked:0,payments:[]}];
  return d;
 }
@@ -233,6 +284,7 @@ function openEditor(kind,row){
  }
  $('fields').innerHTML=fields;
  $('editor').showModal();
+ $('fields').querySelector?.('input,select')?.focus();
 }
 function calendar(loan){
  const next=nextReminder(loan);
@@ -283,14 +335,18 @@ $('recordForm').addEventListener('submit',e=>{
  }catch(e){$('error').textContent=e.message}
 });
 $('close').onclick=()=>$('editor').close();
-$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];importReport=null;nav('home')};
+$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];demoRead=new Set();resetFilter();flowCurrency='';importReport=null;nav('home')};
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)nav(b.dataset.view)});
 $('fields').addEventListener('change',e=>{
  if(!edit||e.target.name!=='type')return;
  if(edit.view==='ledger'&&edit.kind==='record')$('acctFields').innerHTML=ledgerAccountFields(e.target.value,edit.row);
  if(edit.view==='accounts')$('openingLabel').textContent=openingLabel(e.target.value);
 });
-$('content').addEventListener('change',e=>{if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}});
+$('content').addEventListener('input',e=>{onFilterInput(e.target)});
+$('content').addEventListener('change',e=>{
+ if(e.target.id==='flowCurrency'){flowCurrency=e.target.value;render();return}
+ if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}
+});
 const unlocked=()=>({locked:false,raw:null,errors:[],salvage:null});
 const plural=(n,word)=>n+' '+word+(n===1?'':'s');
 // Import/restore outcomes are shown in the Overview's Backup & restore panel.
@@ -366,11 +422,12 @@ function missingOriginals(){
  if(!load.locked&&importedIds(personal).some(x=>!known[x])){const plan=legacyPlan();if(plan)for(const a of plan.already)if(!a.changed)found.set(a.id,a.source)}
  return found;
 }
-// Version 1 details this app has no field for, shown beside the entry.
-function originalNote(r,field,label){
+// A Version 1 detail this app has no field for, or '' if there is none.
+function originalValue(r,field){
  const o=demo||!Object.prototype.hasOwnProperty.call(legacy.originals,r.id)?null:legacy.originals[r.id], v=o&&o[field];
- return (typeof v==='string'||typeof v==='number')&&v!==''&&v!==r[field]?' · '+label+' in Version 1: '+esc(v):'';
+ return (typeof v==='string'||typeof v==='number')&&v!==''&&v!==r[field]?String(v):'';
 }
+function originalNote(r,field,label){const v=originalValue(r,field);return v?' · '+label+' in Version 1: '+esc(v):''}
 function legacyPlan(){
  let raw;try{raw=localStorage.getItem(LEGACY_KEY)}catch{return null}
  return raw===null?null:planLegacyImport(raw,personal,today(),currencyFixed(),new Set(Object.keys(importRecord()?.entries||{})),legacy.again);
@@ -449,6 +506,7 @@ $('content').addEventListener('click',e=>{
  const b=e.target.closest('button[data-action]');if(!b)return;
  const {action,id:rowId,view:target,index}=b.dataset;
  if(action==='go'){nav(target);return}
+ if(onFilterAction(action,b.dataset))return;
  if(action==='export'){exportFile();return}
  if(action==='import'){$('importFile').click();return}
  if(action==='rawExport'){if(load.raw!==null){download('Financial-Regret-saved-data-'+today()+'.json',load.raw,'application/json');toast('Saved data downloaded.')}return}
@@ -457,6 +515,7 @@ $('content').addEventListener('click',e=>{
  if(action==='legacyAgain'){legacy.again=true;legacy.report=null;render();toast('');return}
  if(action==='legacyImport'){importLegacy();return}
  if(locked()){lockedNotice();return}
+ if(action==='new'){nav(target);openEditor('record');return}
  const key=['ack','calendar','payment','undo'].includes(action)?'loans':view;
  const row=data()[key]?.find(r=>r.id===rowId);
  if(action==='add'){openEditor('record');return}
@@ -497,6 +556,11 @@ $('importFile').addEventListener('change',e=>{
  if(f.size>5000000){report({ok:false,title:'That file is too large to be a backup from this app. Nothing was changed.',lines:[]});return}
  f.text().then(importText,()=>{report({ok:false,title:'The file couldn’t be read. Nothing was changed.',lines:[]})});
 });
+// The theme buttons. theme.js has already applied the saved choice.
+Theme.onPaint(choice=>{for(const c of ['Light','Dark','System'])$('theme'+c).setAttribute('aria-pressed',String(choice===c.toLowerCase()))});
+$('themePicker').addEventListener('click',e=>{const b=e.target.closest('[data-theme-choice]');if(b&&!Theme.set(b.dataset.themeChoice))toast('Theme changed for now. This browser didn’t save the choice.')});
+initSearch();
+initNotices();
 noteImported(missingOriginals());
 render();
 window.addEventListener('focus',()=>{if(!$('editor').open)render()});

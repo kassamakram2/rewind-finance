@@ -39,17 +39,21 @@ function boot(saved=new Map(),opts={}){
  const html=fs.readFileSync(BUILT,'utf8');
  const js=html.match(/<script>([\s\S]+)<\/script>/)[1];
  const els=new Map(), nav={addEventListener(){}}, downloads=[], state={answer:true,confirms:[]};let calendar;
- function get(k){if(!els.has(k)){const events={};els.set(k,{events,addEventListener:(n,f)=>events[n]=f,showModal(){this.open=true},close(){this.open=false},click(){this.clicked=(this.clicked||0)+1}})}return els.get(k)}
+ function get(k){if(!els.has(k)){const events={};els.set(k,{events,attrs:{},children:[],dataset:{},addEventListener:(n,f)=>events[n]=f,setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},querySelectorAll:()=>[],contains:()=>false,focus(){doc.activeElement=this;this.focused=(this.focused||0)+1},showModal(){this.open=true},close(){this.open=false},click(){this.clicked=(this.clicked||0)+1}})}return els.get(k)}
  class MockFormData{constructor(values){this.values=values}entries(){return Object.entries(this.values)}}
  const storage=opts.storage||{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)};
- const ctx=vm.createContext({Intl,localStorage:storage,document:{getElementById:get,querySelector:()=>nav,querySelectorAll:()=>[],createElement:()=>({click(){downloads.push({name:this.download,text:calendar})}})},window:{addEventListener(){}},FormData:MockFormData,setInterval(){},setTimeout:f=>f(),confirm:msg=>{state.confirms.push(msg);return state.answer},Blob:class{constructor(parts){calendar=parts[0]}},URL:{createObjectURL:()=>'blob:mock',revokeObjectURL(){}}});
+ // opts.dark sets the operating system's colour scheme; h.os.set() changes it while the app is open.
+ const os={matches:!!opts.dark,listeners:[],addEventListener(n,f){this.listeners.push(f)},set(dark){this.matches=dark;this.listeners.forEach(f=>f({matches:dark}))}};
+ const doc={documentElement:{dataset:{}},activeElement:null,events:{},addEventListener(n,f){(this.events[n]??=[]).push(f)}}, win={events:{},addEventListener(n,f){(this.events[n]??=[]).push(f)},matchMedia:()=>os};
+ const ctx=vm.createContext({Intl,localStorage:storage,document:Object.assign(doc,{getElementById:get,querySelector:()=>nav,querySelectorAll:()=>[],createElement:()=>({click(){downloads.push({name:this.download,text:calendar})}})}),window:win,FormData:MockFormData,setInterval(){},setTimeout:f=>f(),confirm:msg=>{state.confirms.push(msg);return state.answer},Blob:class{constructor(parts){calendar=parts[0]}},URL:{createObjectURL:()=>'blob:mock',revokeObjectURL(){}}});
  vm.runInContext('(()=>{const Real=Date, fixed=new Real('+JSON.stringify(opts.now||NOW)+').getTime();class Fixed extends Real{constructor(...a){a.length?super(...a):super(fixed)}static now(){return fixed}}globalThis.Date=Fixed})()',ctx);
+ vm.runInContext(html.match(/<script data-part="theme">([\s\S]*?)<\/script>/)[1],ctx);
  vm.runInContext(js,ctx);
  const run=expr=>vm.runInContext(expr,ctx);
  const click=(action,extra)=>get('content').events.click({target:{closest:()=>({dataset:{action,...extra}})}});
  const submit=params=>get('recordForm').events.submit({preventDefault(){},target:params});
  const html_=()=>get('content').innerHTML;
- return {get,run,click,submit,getCalendar:()=>calendar,saved,downloads,state,html:html_};
+ return {get,run,click,submit,getCalendar:()=>calendar,saved,downloads,state,html:html_,doc,win,os};
 }
 test('generated HTML opens empty, and sample stays isolated',()=>{
  const h=boot();assert.match(h.get('title').textContent,/Your money/);assert.match(h.get('content').innerHTML,/No active lending reminders/);
@@ -546,12 +550,14 @@ test('account data survives an export and import through the app unchanged',()=>
 
 // ==== Fixes from the audit: build reliability and data safety =======================
 const src=name=>fs.readFileSync(path.join(__dirname,name),'utf8').replace(/\r\n/g,'\n');
+const SCRIPTS=['model.js','insights.js','parts.js','charts.js','search.js','filters.js','notices.js','ui.js'];
 test('H1: the built index.html contains exactly the current source files',()=>{
  const html=fs.readFileSync(BUILT,'utf8');
  assert.ok(html.startsWith('<!doctype html>'));assert.ok(html.endsWith('</script></body></html>'));
  assert.equal(html.match(/<style>([\s\S]*)<\/style>/)[1],src('style.css'),'style.css changed: run python build.py');
  assert.equal(html.match(/<\/head><body>([\s\S]*?)<script>/)[1],src('body.html'),'body.html changed: run python build.py');
- assert.equal(html.match(/<script>([\s\S]*)<\/script>/)[1],src('model.js')+'\n'+src('ui.js'),'model.js or ui.js changed: run python build.py');
+ assert.equal(html.match(/<script>([\s\S]*)<\/script>/)[1],SCRIPTS.map(src).join('\n'),'an app script changed: run python build.py');
+ assert.equal(html.match(/<script data-part="theme">([\s\S]*?)<\/script><\/head>/)[1],src('theme.js'),'theme.js changed: run python build.py');
  assert.match(src('build.py'),/'index\.html'/);assert.doesNotMatch(src('build.py')+src('README.md'),/Open-Me/);
 });
 test('M4: app tests use a fixed clock, so month totals don’t depend on the real date',()=>{
@@ -913,4 +919,158 @@ test('Original details: categories, types and full V1 records are kept outside t
  assert.deepEqual(m.validateData(stored(h)),[]);assert.doesNotMatch(h.saved.get(KEY),/Gold|Savings/);
  const r=boot(h.saved);r.click('go',{view:'ledger'});assert.match(r.html(),/category in Version 1: Savings/);assert.match(r.html(),/&lt;img/);assert.doesNotMatch(r.html(),/<img/);
  r.click('go',{view:'invest'});assert.match(r.html(),/Other · type in Version 1: Gold/);assert.match(r.html(),/type in Version 1: Savings scheme/);assert.equal(r.html().match(/in Version 1:/g).length,2);
+});
+
+// ==== Phase 2: themes, dashboard, charts, search, filters, notifications ==============
+// insights.js is plain functions over model.js, so it is run the same way the built app runs it.
+// Its input is frozen, so a function that changed the data in any way would throw.
+const views=(()=>{const h=boot();return expr=>(...args)=>{h.run('(()=>{const f=o=>{if(o&&typeof o==="object"){Object.values(o).forEach(f);Object.freeze(o)}return o};globalThis.__a=f('+JSON.stringify(args)+')})()');return JSON.parse(h.run('JSON.stringify('+expr+'(...__a))'))}})();
+const THEME=KEY+'-theme', READ=KEY+'-read-notices';
+// A dataset with two account currencies, checked against hand-worked figures.
+const mixed=()=>({...m.fresh(),accounts:[acct('p','Main','bank','PKR',100000),acct('u','Dollars','bank','USD',50000)],ledger:[
+ {id:'1',name:'Pay',type:'Income',date:'2026-12-01',amount:10,account:'p'},{id:'2',name:'Tea',type:'Expense',date:'2026-12-02',amount:20,account:'p'},
+ {id:'3',name:'Gift',type:'Income',date:'2026-12-03',amount:700},{id:'4',name:'Dollar pay',type:'Income',date:'2026-12-04',amount:99999,account:'u'},
+ {id:'5',name:'Old',type:'Expense',date:'2026-07-31',amount:5},{id:'6',name:'Older',type:'Expense',date:'2026-06-30',amount:4},{id:'7',name:'Move',type:'Transfer',date:'2026-12-05',amount:8888},
+ {id:'8',name:'Later',type:'Income',date:'2026-12-30',amount:3}]});
+test('P2 charts: monthly figures are exact, exclude transfers, later dates and other currencies, and match the totals',()=>{
+ const flow=views('monthlyFlow'), d=mixed(), before=JSON.stringify(d), f=flow(d,'2026-12-17');
+ assert.deepEqual(f.map(x=>x.key),['2026-07','2026-08','2026-09','2026-10','2026-11','2026-12']);
+ assert.deepEqual(f[0],{key:'2026-07',income:0,expense:5,net:-5});assert.deepEqual(f[5],{key:'2026-12',income:710,expense:20,net:690});
+ assert.deepEqual(flow(d,'2026-12-17','USD')[5],{key:'2026-12',income:99999,expense:0,net:99999});
+ for(const data of [d,valid(),accts()]){const s=m.summary(data,'2026-12-17'), last=flow(data,'2026-12-17').at(-1);assert.deepEqual([last.income,last.expense],[s.incoming,s.outgoing])}
+ assert.deepEqual(flow(d,'2027-02-10').map(x=>x.key),['2026-09','2026-10','2026-11','2026-12','2027-01','2027-02']); // across a year
+ assert.equal(JSON.stringify(d),before);
+ assert.deepEqual(views('flowCurrencies')(d,'2026-12-17'),['PKR','USD']);assert.deepEqual(views('flowCurrencies')(m.fresh(),'2026-12-17'),[]);
+});
+test('P2 charts: holdings keep exact cost, value and gain, and add up to the portfolio totals',()=>{
+ const d={...m.fresh(),invest:[{id:'a',name:'Down',type:'Fund',date:'2026-12-01',cost:1001,value:999},{id:'b',name:'Up',type:'Fund',date:'2026-12-01',cost:5,value:2000}]};
+ const h=views('holdings')(d), s=m.summary(d,'2026-12-17');
+ assert.deepEqual(h.map(x=>[x.name,x.gain]),[['Up',1995],['Down',-2]]);assert.equal(h.reduce((v,x)=>v+x.gain,0),s.profit);assert.equal(h.reduce((v,x)=>v+x.value,0),s.value);
+});
+test('P2 charts: the scale tops out at a round number that fits every bar',()=>{
+ for(const [n,top] of [[1,100],[100,100],[101,200],[250,400],[450,500],[501,1000],[1000,1000],[1001,2000],[9000010,10000000],[m.MAX_CENTS,1e12]])assert.equal(views('axisTop')(n),top);
+});
+test('P2 dashboard: income, expenses, net, loans and per-currency accounts show, and currencies are never combined',()=>{
+ const h=boot(new Map([[KEY,JSON.stringify(mixed())]])), html=h.html();
+ for(const re of [/Monthly income<\/span><strong class="">PKR\s+7\.1</,/Monthly expenses<\/span><strong class="">PKR\s+0\.2</,/Net cash flow<\/span><strong class="positive">PKR\s+6\.9</,/1 in other currencies not included/,/Recent transactions/,/Loan reminders/,/People owe you/,/You owe/])assert.match(html,re);
+ assert.match(html,/>PKR<\/h3><dl class="sums"><div><dt>Available cash<\/dt><dd class="big">PKR\s+999\.9</);assert.match(html,/>USD<\/h3><dl class="sums"><div><dt>Available cash<\/dt><dd class="big">USD\s+1,499\.99</);
+ assert.match(html,/December 2026: income PKR\s+7\.1, expenses PKR\s+0\.2, net PKR\s+6\.9/);assert.doesNotMatch(html,/income USD/);
+ h.get('content').events.change({target:{id:'flowCurrency',value:'USD'}});
+ assert.match(h.html(),/December 2026: income USD\s+999\.99/);assert.doesNotMatch(h.html(),/income PKR/);assert.equal(h.saved.get(KEY),JSON.stringify(mixed()));
+});
+test('P2 dashboard: gains and losses are named, not only coloured, and new entries update the charts',()=>{
+ const h=boot(new Map([[KEY,JSON.stringify({...m.fresh(),invest:[{id:'a',name:'Up <b>',type:'Fund',date:'2026-12-01',cost:10000,value:11000},{id:'b',name:'Down',type:'Fund',date:'2026-12-01',cost:10000,value:7500},{id:'c',name:'Free',type:'Fund',date:'2026-12-01',cost:0,value:0}]})]]));
+ assert.match(h.html(),/▲ Gain PKR\s+10 \(10\.0%\)/);assert.match(h.html(),/▼ Loss PKR\s+25 \(25\.0%\)/);assert.match(h.html(),/No gain or loss/);assert.doesNotMatch(h.html(),/Up <b>/);assert.doesNotMatch(h.html(),/NaN|Infinity/);
+ assert.match(h.html(),/No income or expenses in the last six months/);
+ h.click('new',{view:'ledger'});h.submit({name:'Pay',type:'Income',amount:'5',date:TODAY});h.click('go',{view:'home'});
+ assert.match(h.html(),/December 2026: income PKR\s+5, expenses PKR\s+0/);
+});
+test('P2 dashboard: a new workspace gets helpful empty states and no invented figures',()=>{
+ const h=boot(), html=h.html();for(const re of [/Start with your own numbers/,/No accounts yet/,/No investments yet/,/No transactions yet/])assert.match(html,re);
+ h.click('go',{view:'ledger'});assert.match(h.html(),/No transactions yet/);assert.doesNotMatch(h.html(),/filterText/);h.click('go',{view:'loans'});assert.match(h.html(),/No loans or debts/);
+ assert.equal(h.saved.size,0);
+});
+test('P2 theme: system by default, explicit choices persist, and only System follows the operating system',()=>{
+ const h=boot(new Map(),{dark:true}), theme=()=>h.doc.documentElement.dataset.theme, pick=(b,c)=>b.get('themePicker').events.click({target:{closest:()=>({dataset:{themeChoice:c}})}});
+ assert.equal(theme(),'dark');assert.equal(h.get('themeSystem').attrs['aria-pressed'],'true');assert.equal(h.saved.size,0);
+ h.os.set(false);assert.equal(theme(),'light');
+ pick(h,'dark');assert.equal(theme(),'dark');assert.equal(h.saved.get(THEME),'dark');assert.equal(h.get('themeDark').attrs['aria-pressed'],'true');assert.equal(h.get('themeSystem').attrs['aria-pressed'],'false');
+ h.os.set(true);h.os.set(false);assert.equal(theme(),'dark');
+ const again=boot(h.saved);assert.equal(again.doc.documentElement.dataset.theme,'dark');pick(again,'system');assert.equal(again.doc.documentElement.dataset.theme,'light');again.os.set(true);assert.equal(again.doc.documentElement.dataset.theme,'dark');
+ // Changed in another tab, or removed.
+ h.saved.set(THEME,'light');h.win.events.storage.forEach(f=>f({key:THEME}));assert.equal(theme(),'light');
+ assert.equal(boot(new Map([[THEME,'purple']])).doc.documentElement.dataset.theme,'light');
+});
+test('P2 theme: a browser that blocks storage still switches theme and says the choice wasn’t saved',()=>{
+ const h=boot(new Map(),{storage:{getItem(){throw Error('no')},setItem(){throw Error('no')}}});
+ h.get('themePicker').events.click({target:{closest:()=>({dataset:{themeChoice:'dark'}})}});
+ assert.equal(h.doc.documentElement.dataset.theme,'dark');assert.match(h.get('toast').textContent,/didn’t save the choice/);
+});
+test('P2 theme: both themes define the same colours, and no colour is written outside them',()=>{
+ const css=src('style.css'), light=css.match(/^:root\{([\s\S]*?)^\}/m)[1], dark=css.match(/^:root\[data-theme=dark\]\{([\s\S]*?)^\}/m)[1];
+ const colours=s=>[...s.matchAll(/(--[\w-]+):([^;]+)/g)].filter(([,,v])=>/#|rgb/.test(v)).map(([,k])=>k).sort();
+ assert.deepEqual(colours(dark),colours(light));assert.ok(colours(light).length>20);
+ const rest=css.replace(light,'').replace(dark,'');assert.doesNotMatch(rest.replace(/#[\w-]+(?=[^{}]*\{)/g,''),/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);
+ for(const [,name] of css.matchAll(/var\((--[\w-]+)/g))if(name!=='--n')assert.ok(light.includes(name+':'),name); // --n is a tile's amount length, set inline
+ assert.match(css,/prefers-reduced-motion:reduce/);
+ for(const f of ['parts.js','charts.js','search.js','filters.js','notices.js','ui.js'])assert.doesNotMatch(src(f),/#[0-9a-f]{6}\b|rgba?\(/i,f);
+});
+const find=(q,d=accts())=>views('searchRecords')(d,q);
+test('P2 search: finds every record type by name and other text, best names first, without changing data',()=>{
+ const d={...accts(),invest:valid().invest,loans:[...valid().loans,{id:'b',name:'Café loan',direction:'borrowed',date:'2026-12-01',amount:500,checked:0,payments:[]}]}, before=JSON.stringify(d);
+ assert.equal(find('main bank',d)[0].kind,'Account');assert.ok(find('main bank',d).some(r=>r.kind==='Transaction')); // transactions by account name
+ assert.deepEqual(find('FUND a',d).map(r=>[r.kind,r.key]),[['Investment','invest']]);assert.equal(find('friend',d)[0].kind,'Loan');
+ assert.deepEqual(find('cafe',d).map(r=>[r.kind,r.name,r.amount]),[['Debt','Café loan',500]]);assert.equal(find('borrowed',d).length,1);
+ assert.deepEqual(find('zzzz',d),[]);assert.deepEqual(find('   ',d),[]);assert.equal(JSON.stringify(d),before);
+ // An amount that happens to match never outranks a name.
+ const t=(id,name,amount)=>({id,name,type:'Expense',date:'2026-12-0'+id,amount});
+ assert.deepEqual(find('groceries 59',{...m.fresh(),ledger:[t('2','Groceries 3',123459),t('1','Groceries 59',100)]}).map(r=>r.name),['Groceries 59','Groceries 3']);
+});
+test('P2 search: results update as you type, show their type, escape text and have a clear empty state',()=>{
+ const d={...m.fresh(),ledger:[{id:'x',name:'<img src=x> rent',type:'Expense',date:'2026-12-02',amount:100}]}, h=boot(new Map([[KEY,JSON.stringify(d)]]));
+ const typed=q=>{h.get('search').value=q;h.get('search').events.input()};
+ typed('re');assert.match(h.get('searchList').innerHTML,/role="option".*Transaction.*&lt;img.*PKR\s+1</);assert.equal(h.get('searchPanel').hidden,false);assert.equal(h.get('searchStatus').textContent,'1 result');
+ typed('nothing');assert.match(h.get('searchEmpty').textContent,/No records match “nothing”/);assert.equal(h.get('searchList').innerHTML,'');
+ typed('');assert.equal(h.get('searchPanel').hidden,true);
+ typed('rent');h.get('search').events.keydown({key:'Enter',preventDefault(){}});assert.match(h.get('title').textContent,/Transactions/);assert.equal(h.get('search').value,'');
+ assert.equal(h.saved.size,1);assert.equal(h.saved.get(KEY),JSON.stringify(d));
+ const bad=boot(new Map([[KEY,'{']]));bad.get('search').value='a';bad.get('search').events.input();assert.match(bad.get('searchEmpty').textContent,/unavailable until your saved data is fixed/);
+});
+test('P2 filters: type, inclusive dates and text combine; the ledger is not changed or reordered',()=>{
+ const d=mixed(), before=JSON.stringify(d), f=x=>views('filterLedger')(d,x).map(r=>r.id);
+ assert.deepEqual(f({}),['8','7','4','3','2','1','5','6']);assert.deepEqual(f({type:'Transfer'}),['7']);assert.deepEqual(f({type:'Expense'}),['2','5','6']);
+ assert.deepEqual(f({from:'2026-12-02',to:'2026-12-04'}),['4','3','2']);assert.deepEqual(f({type:'Income',text:'PAY',to:'2026-12-03'}),['1']);assert.deepEqual(f({from:'2026-12-05',to:'2026-12-01'}),[]);
+ assert.equal(JSON.stringify(d),before);
+});
+test('P2 filters: the page filters without saving, explains empty results, and can be cleared',()=>{
+ const h=boot(new Map([[KEY,JSON.stringify(mixed())]])), rows=()=>h.get('ledgerRows').innerHTML, input=(id,value)=>h.get('content').events.input({target:{id,value}});
+ h.click('go',{view:'ledger'});assert.match(h.html(),/8 transactions/);assert.doesNotMatch(h.html(),/filterCategory/); // no categories exist, so none are offered
+ h.click('filterType',{type:'Income'});assert.match(h.html(),/4 of 8 transactions match/);assert.doesNotMatch(h.html(),/<h3>Tea</);
+ input('filterText','gift');assert.match(rows(),/1 of 8 transactions match/);input('filterText','none');assert.match(rows(),/No transactions match these filters.*Your transactions are unchanged/);
+ input('filterText','');input('filterFrom','2026-12-09');input('filterTo','2026-12-01');assert.match(rows(),/The From date is after the To date/);
+ h.click('filterClear');assert.match(h.html(),/>8 transactions</);assert.equal(h.saved.get(KEY),JSON.stringify(mixed()));
+});
+test('P2 filters: categories come only from entries imported from Version 1',()=>{
+ const h=legacyBoot(old({tx:[tx('a',{cat:'Food'}),tx('b',{cat:'Rent & bills'})]}));migrateIn(h);h.click('go',{view:'ledger'});
+ assert.match(h.html(),/Version 1 category.*<option>Food<\/option><option>Rent &amp; bills<\/option>/);
+ h.get('content').events.input({target:{id:'filterCategory',value:'Food'}});assert.match(h.get('ledgerRows').innerHTML,/1 of 2 transactions match/);
+ h.get('undo').onclick();assert.doesNotMatch(h.html(),/filterCategory/);assert.equal(h.run('ledgerFilter.category'),''); // the category went with the import
+});
+test('P2 filters: long ledgers show in steps',()=>{
+ const h=boot(new Map([[KEY,JSON.stringify({...m.fresh(),ledger:Array.from({length:120},(_,i)=>({id:'n'+i,name:'N'+i,type:'Income',date:'2026-12-01',amount:1}))})]])), n=()=>h.html().match(/data-rec="ledger:/g).length;
+ h.click('go',{view:'ledger'});assert.equal(n(),50);h.click('filterMore');assert.equal(n(),100);h.click('filterMore');assert.equal(n(),120);assert.doesNotMatch(h.html(),/filterMore/);
+});
+const alerts=(d,t=TODAY)=>{const h=boot(new Map([[KEY,JSON.stringify(d)]]),{now:t+'T12:00:00'});return JSON.parse(h.run('JSON.stringify(currentNotices)'))};
+test('P2 notifications: each comes from real data with the right urgency; a tidy workspace has none',()=>{
+ const l=(id,x)=>({id,name:id,direction:'lent',date:'2026-12-01',amount:1000,checked:0,payments:[],...x});
+ const d={...m.fresh(),accounts:[acct('a','Bank','bank','PKR',0),acct('c','Card','credit','PKR',-500)],ledger:[{id:'t',name:'x',type:'Expense',date:'2026-12-02',amount:100,account:'a'}],
+  invest:[{id:'i',name:'Fund',type:'Fund',date:'2026-11-01',cost:1,value:1}],loans:[l('due'),l('soon',{date:'2026-12-10'}),l('paid',{payments:[{amount:1000,date:'2026-12-02'}]}),l('debt',{direction:'borrowed'})]};
+ const n=alerts(d);assert.deepEqual(n.map(x=>[x.level,x.title]),[['action','Follow-up due: due'],['warning','Concentration'],['warning','Values may be out of date'],['warning','Balance below zero: Bank'],['info','Money owed to you: soon'],['info','Money you owe: debt']]);
+ assert.match(n[0].body,/PKR\s+10 outstanding.*16 Dec 2026/);assert.match(n[3].body,/-PKR\s+1\./);
+ // Due exactly on the 15th day, and not before.
+ assert.equal(alerts({...m.fresh(),loans:[l('x')]},'2026-12-15')[0].level,'info');assert.equal(alerts({...m.fresh(),loans:[l('x')]},'2026-12-16')[0].level,'action');
+ const h=boot();assert.equal(h.get('bellCount').hidden,true);assert.match(h.get('noticePanel').innerHTML,/You’re all caught up/);
+ assert.match(boot(new Map([[KEY,'{']])).get('noticePanel').innerHTML,/Notifications are paused/);
+});
+test('P2 notifications: read marks persist apart from the data, and a changed situation is unread again',()=>{
+ const d={...m.fresh(),loans:[{id:'l',name:'<i>Ali',direction:'lent',date:'2026-12-01',amount:1000,checked:0,payments:[]}]}, saved=new Map([[KEY,JSON.stringify(d)]]), h=boot(saved);
+ assert.equal(h.get('bellCount').textContent,'1');assert.equal(h.get('bell').attrs['aria-label'],'Notifications, 1 unread');assert.match(h.get('noticePanel').innerHTML,/&lt;i&gt;Ali/);
+ h.run("openNotice('all')");assert.equal(h.get('bellCount').hidden,true);assert.equal(saved.get(KEY),JSON.stringify(d));assert.deepEqual(JSON.parse(saved.get(READ)),['due:l:2026-12-16']);
+ assert.equal(boot(saved).get('bellCount').hidden,true);
+ assert.equal(boot(saved,{now:'2027-01-20T12:00:00'}).get('bellCount').hidden,true); // still the same follow-up, still read
+ h.click('ack',{id:'l'});assert.equal(h.get('bellCount').textContent,'1'); // now a different notification
+ h.run("openNotice('0')");assert.match(h.get('title').textContent,/Loans/);
+ // Sample mode keeps its own marks.
+ const marks=saved.get(READ);h.get('demo').onclick();h.run("openNotice('all')");assert.equal(saved.get(READ),marks);h.click('go',{view:'home'});h.click('export');
+ assert.doesNotMatch(JSON.stringify(h.downloads),/read-notices|theme/);
+ for(const bad of ['nope','{}','[1,null]'])assert.equal(boot(new Map([[KEY,JSON.stringify(d)],[READ,bad]])).get('bellCount').textContent,'1');
+});
+test('P2: display features never write to the financial data, and the app keeps its strict offline policy',()=>{
+ const text=JSON.stringify(accts()), h=boot(new Map([[KEY,text]]));
+ for(const view of ['accounts','invest','ledger','loans','home'])h.click('go',{view});
+ h.get('search').value='a';h.get('search').events.input();h.click('go',{view:'ledger'});h.click('filterType',{type:'Expense'});h.run("openNotice('all')");
+ h.get('themePicker').events.click({target:{closest:()=>({dataset:{themeChoice:'dark'}})}});assert.equal(h.saved.get(KEY),text);
+ for(const f of ['insights.js','charts.js','search.js','filters.js'])assert.doesNotMatch(src(f),/persist\(|saveRecord|setItem|\.push\(\{id/,f);
+ const html=fs.readFileSync(BUILT,'utf8');assert.match(html,/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'/);
+ assert.doesNotMatch(html,/https?:\/\/|<link|@import|url\(|fetch\(|XMLHttpRequest|WebSocket/);
 });

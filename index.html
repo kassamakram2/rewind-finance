@@ -1,15 +1,179 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financial Regret Simulator · Personal Finance</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
-<style>:root{color-scheme:light;--ink:#132b25;--muted:#52675f;--line:#dbe7df;--panel:#fff;--back:#f1f6f2;--green:#086147;--sun:#e6f4a7;--warn:#7a4609}*{box-sizing:border-box}body{margin:0;background:var(--back);color:var(--ink);font:15px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif}.shell{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}aside{display:flex;flex-direction:column;padding:31px 22px;background:#102f27;color:#fff}.brand{display:flex;gap:11px;align-items:flex-start;font-size:20px;font-weight:670;line-height:1.1}.logo{background:var(--sun);color:#193a2b;border-radius:11px;width:40px;height:40px;display:grid;place-items:center;font-size:27px}.brand small{display:block;color:#bbd1c4;letter-spacing:.1em;font-size:9px;margin-top:8px}.privacy{margin-top:auto;padding:15px 8px 3px;color:#d5e9de;font-size:13px}.privacy small{color:#b4ccbf;padding-left:13px}.privacy i{margin-right:5px;background:var(--sun);height:7px;width:7px;display:inline-block;border-radius:50%}nav{display:grid;gap:7px;margin-top:34px}button{font:inherit;font-weight:620;cursor:pointer;border:1px solid transparent;border-radius:9px;padding:8px 13px;color:inherit;background:none}nav button{text-align:left;padding:10px 12px;color:#d9ebe0}nav button[aria-current=true],nav button:hover{background:#234b3d;color:white}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #248e76;outline-offset:3px}main{padding:36px clamp(18px,4vw,57px) 24px;max-width:1460px;width:100%}header,.bar,.modalhead{display:flex;align-items:center;justify-content:space-between;gap:12px}header{margin-bottom:24px;align-items:flex-start}header p,.muted,footer{color:var(--muted)}header p{margin:4px 0 0}.eyebrow{text-transform:uppercase;letter-spacing:.14em;font-weight:700;font-size:11px;color:var(--green)}h1{font-size:clamp(27px,4.2vw,44px);margin:5px 0;line-height:1.08;letter-spacing:-.04em}h2{font-size:19px;margin:0}h3{margin:0;font-size:15px}.secondary{background:#fff;border-color:var(--line);white-space:nowrap}.primary{background:var(--green);color:white}.primary:hover{background:#084c38}.secondary:hover{background:#eef5f0}.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:16px}.tile,.panel,.banner{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px}.tile:first-child{background:#ddf0e1}.tile strong{display:block;margin:8px 0 1px;font-size:clamp(17px,2.15vw,29px);line-height:1.1;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.tile span,.tile small{color:var(--muted);display:block}.positive{color:#085e41}.negative{color:#9b2b2b}.panel,.banner{margin-bottom:14px}.banner{background:#f7f1d6;border-color:#eaddaf}.cols{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;align-items:start}.stack{display:grid;gap:8px}.row{border-top:1px solid var(--line);padding:13px 0 0;margin-top:11px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start;min-width:0}.row>div{min-width:0;overflow-wrap:anywhere}.row .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.row button{padding:5px 8px;font-size:13px}.bar{margin-bottom:10px;flex-wrap:wrap}.warn{color:var(--warn)}.blank{padding:14px;background:#f2f6f3;border-radius:9px;color:var(--muted);margin:10px 0 0}.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.money{font-weight:700;white-space:nowrap}footer{padding-top:8px;font-size:12px}dialog{width:min(94vw,490px);border:1px solid var(--line);border-radius:18px;padding:22px;color:var(--ink);max-height:90vh}dialog::backdrop{background:#102f2799}.modalhead{margin-bottom:12px}form label{display:block;font-size:14px;font-weight:650;margin:10px 0}input,select{display:block;font:inherit;width:100%;padding:9px;border:1px solid #a8bbb0;border-radius:8px;background:white;color:var(--ink);margin-top:4px}#error{color:#9b2b2b;margin:8px 0}#toast{font-weight:600;color:var(--green);min-height:22px}details{margin-top:6px}summary{cursor:pointer}ul{padding-left:19px;margin:6px 0}.danger{color:#9b2b2b} [hidden]{display:none!important}@media(max-width:950px){.shell{grid-template-columns:182px minmax(0,1fr)}aside{padding:24px 14px}.cols{grid-template-columns:1fr}}@media(max-width:630px){.shell{display:block}aside{padding:13px 14px}.brand{font-size:16px;align-items:center}.brand small{margin-top:4px}.brand br{display:none}.logo{width:31px;height:31px}.privacy{display:none}nav{display:flex;flex-wrap:wrap;margin-top:12px;gap:3px}nav button{font-size:12px;padding:7px}main{padding:20px 12px}header{flex-wrap:wrap;margin-bottom:15px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.tile,.panel{padding:11px}.row{flex-wrap:wrap}.row .actions{justify-content:flex-start}.tile small{font-size:11px}}.notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.notice #undo{padding:5px 8px;font-size:13px}.problems{margin:8px 0;padding-left:20px}.bar .actions{display:flex;flex-wrap:wrap;gap:6px}
-</style></head><body><div class="shell">
+<style>/* ---- Theme colours. Every colour in the app comes from here; theme.js sets data-theme to light or dark. ---- */
+:root{
+ color-scheme:light;
+ --bg:#f3f5f7;--side:#ffffff;--card:#ffffff;--soft:#f3f6f7;--ink:#17202a;--muted:#55606d;--line:#dfe4e9;--field:#7d8995;
+ --accent:#0b7565;--accent-hover:#095f52;--on-accent:#ffffff;--tint:#e3f3f0;
+ --good:#146c39;--good-tint:#e4f4ea;--bad:#b42323;--bad-tint:#fbe9e9;--warn:#8a4706;--warn-tint:#fcf1dc;--warn-line:#ead2a2;
+ --s1:#0f9f8a;--s2:#6d5df0;--s2-ink:#5345c9;--s2-tint:#eeecfd;--grid:#e6eaee;
+ --shadow:0 1px 2px rgba(23,32,42,.04),0 4px 14px rgba(23,32,42,.05);--shadow-high:0 12px 36px rgba(23,32,42,.18);--backdrop:rgba(23,32,42,.45);
+ --radius:16px;--quick:.18s ease;
+}
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --bg:#12161b;--side:#0e1216;--card:#1a2027;--soft:#222931;--ink:#eef1f4;--muted:#a5afba;--line:#2d353e;--field:#74808d;
+ --accent:#2dd4bf;--accent-hover:#5be3d1;--on-accent:#05231f;--tint:#17342f;
+ --good:#4ade80;--good-tint:#173325;--bad:#fb8b8b;--bad-tint:#3a2023;--warn:#fbbf24;--warn-tint:#352a14;--warn-line:#5c4718;
+ --s1:#17ad98;--s2:#8e86f5;--s2-ink:#aaa4f8;--s2-tint:#29274a;--grid:#2a323a;
+ --shadow:0 1px 2px rgba(0,0,0,.25),0 6px 18px rgba(0,0,0,.2);--shadow-high:0 16px 44px rgba(0,0,0,.55);--backdrop:rgba(5,8,11,.65);
+}
+/* ---- Base ---- */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;transition:background var(--quick),color var(--quick)}
+h1,h2,h3{margin:0;overflow-wrap:anywhere}h1{font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.025em;font-weight:750;margin:4px 0}h2{font-size:17px;font-weight:700}h3{font-size:15px;font-weight:650}
+ul{padding-left:20px;margin:6px 0}p{margin:6px 0}
+button{font:inherit;font-weight:620;cursor:pointer;border:1px solid transparent;border-radius:10px;padding:8px 14px;min-height:40px;color:inherit;background:none;transition:background var(--quick),border-color var(--quick),color var(--quick)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+main:focus,h1:focus,.pop:focus{outline:none}
+.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;z-index:60;padding:10px 14px;border-radius:10px;background:var(--accent);color:var(--on-accent);font-weight:650}.skip:focus{top:12px}
+.muted,footer{color:var(--muted)}.positive{color:var(--good)}.negative,.danger,#error{color:var(--bad)}.warn{color:var(--warn)}
+.eyebrow{font-weight:650;font-size:12px;letter-spacing:.02em;color:var(--accent)}
+.money,.sums dd,.hbar b,td{font-variant-numeric:tabular-nums}.money{font-weight:700;white-space:nowrap}
+.primary{background:var(--accent);color:var(--on-accent)}.primary:hover{background:var(--accent-hover)}
+.secondary{background:var(--card);border-color:var(--line);white-space:nowrap}.secondary:hover{background:var(--soft);border-color:var(--field)}
+.danger:hover{background:var(--bad-tint);border-color:var(--bad)}
+input,select{display:block;font:inherit;width:100%;min-height:42px;padding:8px 11px;border:1px solid var(--field);border-radius:10px;background:var(--card);color:var(--ink);margin-top:5px;transition:border-color var(--quick)}
+input:hover,select:hover{border-color:var(--accent)}input::placeholder{color:var(--muted);opacity:1}
+/* ---- Shell ---- */
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:22px 16px;background:var(--side);border-right:1px solid var(--line);z-index:30;transition:background var(--quick)}
+.brand{display:flex;gap:12px;align-items:center;padding:0 8px;font-size:16px;font-weight:750;line-height:1.2}.brand small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:3px}
+.logo{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--accent);color:var(--on-accent)}
+nav{display:grid;gap:4px;margin-top:28px}
+nav button{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;text-align:left;color:var(--muted);font-weight:550}
+nav button:hover{background:var(--soft);color:var(--ink)}nav button[aria-current=true]{background:var(--tint);color:var(--ink);font-weight:700}nav button[aria-current=true] .i{color:var(--accent)}
+.privacy{margin-top:auto;padding:12px 8px 0;font-size:13px}.privacy small{color:var(--muted);padding-left:14px}.privacy i{display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:50%;background:var(--accent)}
+main{width:100%;max-width:1480px;margin:0 auto;padding:0 clamp(16px,2.6vw,36px) 24px;min-width:0}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:16px 0 12px;background:var(--bg);transition:background var(--quick)}
+.bar,.modalhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bar{margin-bottom:10px}
+header{margin:10px 0 20px}header p{margin:0;color:var(--muted)}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+/* ---- Search, theme picker, popovers ---- */
+.search{position:relative;flex:1 1 220px;max-width:440px;margin-right:auto}.search>.i{position:absolute;left:12px;top:11px;color:var(--muted);pointer-events:none}
+.search input{margin:0;padding:8px 38px}.search kbd{position:absolute;right:11px;top:10px;padding:0 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font:600 12px/20px inherit}.search input:focus~kbd,.search input:not(:placeholder-shown)~kbd{display:none}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.seg button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border-radius:9px;color:var(--muted);font-size:13px}.seg button:hover{background:var(--soft);color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--tint);color:var(--ink);box-shadow:inset 0 0 0 1px var(--accent)}.seg .i{width:17px;height:17px}
+.iconic{position:relative;display:grid;place-items:center;width:42px;padding:0}#bellCount{position:absolute;top:-5px;right:-5px;min-width:20px;padding:0 5px;border-radius:99px;background:var(--accent);color:var(--on-accent);font-size:12px;line-height:20px;box-shadow:0 0 0 2px var(--bg)}
+.menu{position:relative}
+.pop{position:absolute;top:calc(100% + 8px);right:0;z-index:40;width:min(400px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow-high);animation:drop .16s ease-out}
+.pop ul{list-style:none;margin:0;padding:0}.pop p{margin:4px 8px;color:var(--muted);font-size:14px}
+#searchPanel{left:0;right:auto;width:max(100%,min(460px,calc(100vw - 24px)))}
+.what{flex:1;min-width:0;overflow-wrap:anywhere}.what small,.what b,.what span{display:block}.what small,.what span{color:var(--muted);font-size:13px;font-weight:400}
+#searchList li{display:flex;align-items:center;gap:10px;min-height:48px;padding:7px 9px;border-radius:10px;cursor:pointer}#searchList li:hover{background:var(--soft)}#searchList li[aria-selected=true]{background:var(--tint);box-shadow:inset 0 0 0 1px var(--accent)}
+#noticePanel li button{display:flex;gap:11px;width:100%;padding:10px 8px;text-align:left}#noticePanel li button:hover{background:var(--soft)}#noticePanel li button b{font-weight:550}#noticePanel li button.unread b{font-weight:750}#noticePanel li button.unread{box-shadow:inset 3px 0 0 var(--accent)}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;background:var(--soft);color:var(--ink);font-size:12px;font-weight:650;white-space:nowrap}.tag.income{background:var(--good-tint);color:var(--good)}.tag.expense{background:var(--bad-tint);color:var(--bad)}.tag.transfer{background:var(--s2-tint);color:var(--s2-ink)}
+.chip{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--tint);color:var(--accent)}.chip.warning{background:var(--warn-tint);color:var(--warn)}.chip.info{background:var(--soft);color:var(--muted)}
+/* ---- Cards ---- */
+.tile,.panel{border:1px solid var(--line);border-radius:var(--radius);background:var(--card);box-shadow:var(--shadow);padding:18px;min-width:0;transition:background var(--quick),border-color var(--quick)}
+.tile:hover{border-color:var(--field)}
+.panel,.banner{margin-bottom:16px}.stack>.panel{margin:0}.stack{display:grid;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}.tiles.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tile{position:relative}.tile .chip{position:absolute;top:14px;right:14px;width:32px;height:32px}.tile .chip .i{width:17px;height:17px}.tile .chip+span{padding-right:38px}
+.tile span,.tile small{display:block;color:var(--muted)}.tile span{font-weight:600;font-size:14px}.tile{container-type:inline-size}.tile strong{display:block;margin:10px 0 4px;font-size:clamp(19px,1.9vw,27px);font-size:min(clamp(19px,1.9vw,27px),calc(160cqi/var(--n,6)));line-height:1.25;letter-spacing:-.02em;white-space:nowrap}.tile small{font-size:13px}
+.cols{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:start;margin-bottom:16px}.cols>.panel{margin:0}.cols.wide{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+.start{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.start>div:first-child{flex:1 1 300px}
+.banner{padding:13px 16px;border:1px solid var(--warn-line);border-radius:14px;background:var(--warn-tint)}
+.rows{list-style:none;margin:0;padding:0}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px 14px;padding:13px 8px;margin:0 -8px;border-top:1px solid var(--line);min-width:0;transition:background var(--quick)}.rows>.row:first-child,.monthhead+.row{border-top:0}.row:hover{background:var(--soft)}
+.row>div{min-width:0;overflow-wrap:anywhere}.row .actions{justify-content:flex-end;flex:0 1 auto}.row h3 .i{width:16px;height:16px;vertical-align:-3px}
+.row button,.notice button{min-height:36px;padding:5px 11px;font-size:13px}.found{background:var(--tint);box-shadow:inset 3px 0 0 var(--accent)}
+.monthhead{padding:16px 0 4px}.monthhead h3{font-size:13px;color:var(--muted)}
+.blank{padding:14px;margin:10px 0 0;border-radius:10px;background:var(--soft);color:var(--muted)}
+.empty{display:grid;justify-items:center;gap:6px;padding:26px 12px;text-align:center}.empty p{max-width:42ch;margin:0;color:var(--muted)}.empty .chip{width:46px;height:46px}.empty .actions{margin-top:8px}
+.sums{margin:4px 0 14px}.sums div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.sums dt{color:var(--muted)}.sums dd,.hbar b{white-space:nowrap}.sums dd{margin:0;font-weight:650;text-align:right}.sums dd.big{font-size:20px;line-height:1.2}
+.track{height:6px;margin:8px 0 2px;border-radius:99px;background:var(--grid);overflow:hidden}.track i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+details{margin-top:8px}summary{cursor:pointer;min-height:28px;font-weight:600;border-radius:6px}.problems{margin:8px 0;padding-left:20px}
+.inline{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}.inline select,.pick select{width:auto;margin:0}.pick{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+/* ---- Transaction filters ---- */
+.filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line)}.filters label{flex:1 1 150px;font-size:13px;font-weight:600;color:var(--muted)}.filters .seg{flex:0 0 auto}
+.count{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}.more{padding-top:12px;text-align:center}
+/* ---- Charts ---- */
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0;font-size:13px;color:var(--muted)}.legend span{display:inline-flex;align-items:center;gap:7px}.legend i,.tip i{width:11px;height:11px;border-radius:3px}
+i.s1{background:var(--s1)}i.s2{background:var(--s2)}
+.flow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;padding-top:6px}
+.axis{display:flex;flex-direction:column;justify-content:space-between;margin-top:-9px;color:var(--muted);font-size:12px;line-height:18px;text-align:right;height:238px}
+.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.month{position:relative;border-radius:10px;text-align:center;font-size:12px;color:var(--muted);line-height:26px}
+.bars{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:220px;background:linear-gradient(var(--grid) 0 0) 0 0/100% 1px no-repeat,linear-gradient(var(--grid) 0 0) 0 50%/100% 1px no-repeat,linear-gradient(var(--field) 0 0) 0 100%/100% 1px no-repeat}
+.bars i{width:min(24px,32%);border-radius:4px 4px 0 0;transform-origin:bottom;transition:opacity var(--quick)}
+.month:hover,.month:focus-visible{background:var(--soft)}
+.tip{position:absolute;bottom:calc(100% - 60px);left:50%;z-index:5;min-width:190px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-high);text-align:left;font-size:13px;line-height:1.6;transform:translateX(-50%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--quick)}
+.month:hover .tip,.month:focus .tip{opacity:1;visibility:visible}.month:nth-child(-n+2) .tip{left:0;transform:none}.month:nth-last-child(-n+2) .tip{left:auto;right:0;transform:none}
+.tip span{display:flex;align-items:center;gap:7px;white-space:nowrap}.tip em{margin-left:auto;padding-left:14px;font-style:normal;font-weight:700}
+.holdings{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:18px}.hhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;margin-bottom:5px}.hhead>span{font-size:14px;font-weight:650}
+.hbar{display:grid;grid-template-columns:42px minmax(0,1fr) minmax(104px,auto);align-items:center;gap:10px;font-size:13px;line-height:22px}.hbar span{color:var(--muted)}.hbar b{text-align:right;font-weight:600}.hbar i{display:block;height:12px;min-width:1px;border-radius:0 4px 4px 0;transform-origin:left}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child{text-align:left}thead th{border:0;color:var(--muted);font-weight:600}
+/* ---- Dialog, messages ---- */
+dialog{width:min(94vw,490px);max-height:92vh;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);box-shadow:var(--shadow-high)}dialog[open]{animation:drop .18s ease-out}dialog::backdrop{background:var(--backdrop)}
+.modalhead{margin-bottom:12px}form label{display:block;font-size:14px;font-weight:620;margin:12px 0}#error{margin:8px 0}#save{width:100%;margin-top:6px}
+.notice{position:sticky;bottom:14px;z-index:15;display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin:0 auto;padding:9px 12px 9px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--shadow-high)}#toast{font-weight:600}
+.notice:has(#toast:empty):has(#undo[hidden]){padding:0;border-color:transparent;background:none;box-shadow:none}
+footer{padding-top:14px;font-size:13px}
+/* ---- Motion. Runs only when a page opens. ---- */
+@keyframes drop{from{opacity:0;transform:translateY(-6px)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}}@keyframes growy{from{transform:scaleY(0)}}@keyframes growx{from{transform:scaleX(0)}}
+.enter{animation:rise .28s ease-out}.enter .bars i{animation:growy .55s cubic-bezier(.2,.7,.3,1)}.enter .hbar i{animation:growx .55s cubic-bezier(.2,.7,.3,1)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* ---- Smaller screens ---- */
+@media(max-width:1240px){.tiles.four{grid-template-columns:repeat(2,minmax(0,1fr))}#themePicker span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#themePicker button{width:38px;padding:0;justify-content:center}}
+@media(max-width:1080px){
+ .shell{grid-template-columns:96px minmax(0,1fr)}aside{padding:18px 8px;align-items:center}.brand>div,.privacy{display:none}
+ nav{width:100%}nav button{flex-direction:column;justify-content:center;gap:4px;min-height:58px;padding:6px 2px;font-size:11.5px;line-height:1.15;text-align:center}
+ .cols,.cols.wide{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:700px){
+ .shell{display:block}aside{position:fixed;inset:auto 0 0;height:auto;padding:5px 6px calc(5px + env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}.brand{display:none}
+ nav{display:flex;margin:0;gap:2px}nav button{flex:1 1 0;min-width:0;min-height:54px;font-size:11px}
+ main{padding:0 12px calc(84px + env(safe-area-inset-bottom,0px))}.topbar{position:relative;flex-wrap:wrap;gap:8px;padding:10px 0}.search{order:5;flex-basis:100%;max-width:none}.search kbd{display:none}#themePicker{margin-right:auto}#themePicker button,.filters .seg button{min-height:40px}#themePicker button{width:42px}
+ .menu{position:static}#noticePanel{left:0;right:0;width:auto;max-height:calc(100vh - 190px)}#searchPanel{width:100%;max-height:calc(100vh - 210px)}#searchList li{flex-wrap:wrap;gap:2px 10px}#searchList .what{flex:1 1 100%;order:3}#searchList .money{margin-left:auto}
+ header{margin:4px 0 14px}.tiles,.tiles.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tile,.panel{padding:14px}.tile .chip{display:none}.tile .chip+span{padding:0}
+ .row{flex-wrap:wrap}.row .actions{justify-content:flex-start}.row button,.notice button,.secondary,.primary{min-height:42px}input,select{font-size:16px;min-height:44px}
+ .filters label{flex-basis:130px}.filters label:has([type=search]){flex-basis:100%}.filters .seg{width:100%}.filters .seg button{flex:1;justify-content:center;padding:0 4px}
+ .notice{bottom:calc(76px + env(safe-area-inset-bottom,0px))}.axis{font-size:11px}.tip{min-width:170px}.hbar{grid-template-columns:38px minmax(0,1fr) auto}dialog{padding:16px}
+}
+@media(max-width:360px){.tiles,.tiles.four{grid-template-columns:minmax(0,1fr)}.sums dd.big{font-size:16px}nav button{font-size:10px}}
+@media(forced-colors:active){.bars i,.hbar i,.track i,.legend i,.tip i{forced-color-adjust:none}[aria-pressed=true],[aria-selected=true],[aria-current=true]{outline:2px solid Highlight}}
+</style><script data-part="theme">'use strict';
+// Runs in <head>, before anything is drawn, so the wrong theme never flashes.
+// The choice (light, dark or system) is a display setting under its own key; it is never part of the financial data or backups.
+const Theme=(()=>{
+ const STORE='finregret-tracker-v2-theme', CHOICES=['light','dark','system'], root=document.documentElement;
+ const os=window.matchMedia('(prefers-color-scheme: dark)');
+ const read=()=>{try{const v=localStorage.getItem(STORE);return CHOICES.includes(v)?v:'system'}catch{return 'system'}};
+ let choice=read(), painted=()=>{};
+ function apply(){root.dataset.theme=choice==='system'?(os.matches?'dark':'light'):choice;painted(choice)}
+ // Returns false if the browser refused to remember the choice. It still applies until the app is closed.
+ function set(next){
+  if(!CHOICES.includes(next))return false;
+  choice=next;apply();
+  try{localStorage.setItem(STORE,next);return true}catch{return false}
+ }
+ os.addEventListener('change',()=>{if(choice==='system')apply()});
+ // Another open tab changed the setting.
+ window.addEventListener('storage',e=>{if(e.key===STORE||e.key===null){choice=read();apply()}});
+ apply();
+ return {set,onPaint(f){painted=f;apply()},get choice(){return choice}};
+})();
+</script></head><body><a class="skip" href="#main">Skip to content</a>
+<div class="shell">
 <aside>
-<div class="brand"><span class="logo" aria-hidden="true">◇</span><div>Financial Regret<br>Simulator<small>PERSONAL FINANCE TRACKER</small></div></div>
-<nav aria-label="Main navigation"><button data-view="home">Overview</button><button data-view="accounts">Accounts</button><button data-view="invest">Investments</button><button data-view="ledger">Transactions</button><button data-view="loans">Loans & debts</button></nav>
+<div class="brand"><span class="logo" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12z"/></svg></span><div>Financial Regret Simulator<small>Personal finance tracker</small></div></div>
+<nav aria-label="Main navigation"><button type="button" data-view="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 12 3l9 9M5 10v10h14V10"/></svg><span>Overview</span></button><button type="button" data-view="accounts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M17 13h.01"/></svg><span>Accounts</span></button><button type="button" data-view="invest"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Investments</span></button><button type="button" data-view="ledger"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span>Transactions</span></button><button type="button" data-view="loans"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v10H3zM3 12h18M7 16h3M16 5l-4-2-4 2"/></svg><span>Loans &amp; debts</span></button></nav>
 <div class="privacy"><i></i> Offline prototype<br><small>No bank connections</small></div>
 </aside>
-<main>
-<header><div><div class="eyebrow">PERSONAL FINANCE / <span id="section"></span></div><h1 id="title"></h1><p id="subtitle"></p></div><button type="button" class="secondary" id="demo">Try sample data</button></header>
+<main id="main" tabindex="-1">
+<div class="topbar">
+<div class="search" id="searchBox"><label class="sr" for="search">Search all records</label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"/></svg><input id="search" type="search" placeholder="Search records" autocomplete="off" spellcheck="false" maxlength="100" role="combobox" aria-expanded="false" aria-controls="searchList" aria-autocomplete="list"><kbd aria-hidden="true">/</kbd><div class="pop" id="searchPanel" hidden><ul id="searchList" role="listbox" aria-label="Search results"></ul><p id="searchEmpty" hidden></p></div><div class="sr" id="searchStatus" role="status"></div></div>
+<div class="seg" id="themePicker" role="group" aria-label="Theme"><button type="button" data-theme-choice="light" id="themeLight" title="Light theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z"/></svg><span>Light</span></button><button type="button" data-theme-choice="dark" id="themeDark" title="Dark theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg><span>Dark</span></button><button type="button" data-theme-choice="system" id="themeSystem" title="Match your system’s theme"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v12H3zM8 20h8M12 16v4"/></svg><span>System</span></button></div>
+<div class="menu" id="noticeMenu"><button type="button" class="secondary iconic" id="bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="noticePanel" aria-label="Notifications"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg><span id="bellCount" aria-hidden="true" hidden></span></button><div class="pop" id="noticePanel" role="dialog" aria-label="Notifications" tabindex="-1" hidden></div></div>
+<button type="button" class="secondary" id="demo">Try sample data</button>
+</div>
+<header><div><div class="eyebrow">Personal finance / <span id="section"></span></div><h1 id="title" tabindex="-1"></h1><p id="subtitle"></p></div></header>
 <section id="mode" class="banner" hidden>Sample mode · Changes here won’t affect your own entries.</section>
 <section id="storage" class="banner" role="status" hidden></section>
 <div id="content"></div>
@@ -506,6 +670,286 @@ function planLegacyImport(text,d,today,currencyFixed=currencyLocked(d),past=new 
 if(typeof module!=='undefined')module.exports={SCHEMA_VERSION,CURRENCIES,ACCOUNT_TYPES,MAX_CENTS,BACKUP_FORMAT,MIGRATIONS,fresh,day,shift,localDay,cents,remaining,nextReminder,acknowledge,repay,summary,flags,recordErrors,validateData,migrate,parseData,exportBackup,parseBackup,salvage,removalProblem,removeRecord,restoreRecord,usesWorkspaceCurrency,recordCount,accountBalances,currencyOf,currencyLocked,accountTotals,recentAccountTransactions,saveRecord,setArchived,otherCurrencyCount,LEGACY_KEY,MINOR_DIGITS,legacyAmount,parseImportRecord,importedIds,addImports,planLegacyImport};
 
 'use strict';
+// Read-only views of the data for charts, search, filters and notifications. Everything here is built on model.js
+// (currencyOf, summary, flags, remaining, nextReminder, accountBalances), adds only whole minor units, and never changes d.
+
+// Income and expenses per month in one currency, oldest first, ending with today's month. Same rules as summary():
+// transfers and later dates are left out, and each transaction counts only in its own currency.
+function monthlyFlow(d,today,currency=d.settings.currency,count=6){
+ const [y,mo]=today.split('-').map(Number), end=y*12+mo-1, cur=currencyOf(d), months=[], byKey=new Map();
+ for(let k=end-count+1;k<=end;k++){
+  const key=Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0'), month={key,income:0,expense:0,net:0};
+  months.push(month);byKey.set(key,month);
+ }
+ for(const r of d.ledger){
+  const month=byKey.get(r.date.slice(0,7));
+  if(!month||r.date>today||r.type==='Transfer'||cur(r)!==currency)continue;
+  if(r.type==='Income')month.income+=r.amount;else month.expense+=r.amount;
+ }
+ for(const month of months)month.net=month.income-month.expense;
+ return months;
+}
+// Currencies with income or expenses in that period, workspace currency first. They are charted one at a time, never added.
+function flowCurrencies(d,today,count=6){
+ const cur=currencyOf(d), used=new Set(d.ledger.map(cur));
+ return [d.settings.currency,...CURRENCIES.filter(c=>c!==d.settings.currency)].filter(c=>used.has(c)&&monthlyFlow(d,today,c,count).some(x=>x.income||x.expense));
+}
+// Holdings with their unrealized gain, largest value first. Holdings are always in the workspace currency.
+const holdings=d=>d.invest.map(i=>({id:i.id,name:i.name,cost:i.cost,value:i.value,gain:i.value-i.cost})).sort((a,b)=>b.value-a.value||b.cost-a.cost);
+// Newest first. Entries on the same day keep the latest added first.
+const newestFirst=list=>list.map((r,i)=>[r,i]).sort((a,b)=>b[0].date.localeCompare(a[0].date)||b[1]-a[1]).map(([r])=>r);
+
+const plain=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const words=q=>plain(q).split(/\s+/).filter(Boolean);
+const hasWords=(terms,texts)=>{const all=plain(texts.join(' \n '));return terms.every(t=>all.includes(t))};
+// Transactions matching every filter that is set, newest first. categoryOf returns a transaction's category, or ''.
+function filterLedger(d,f,categoryOf=()=>''){
+ const terms=words(f.text||'');
+ return newestFirst(d.ledger.filter(r=>(!f.type||r.type===f.type)&&(!f.from||r.date>=f.from)&&(!f.to||r.date<=f.to)&&(!f.category||categoryOf(r)===f.category)&&hasWords(terms,[r.name])));
+}
+// Categories that really exist on the transactions. This app has no category field, so only entries imported from Version 1 have one.
+const ledgerCategories=(d,categoryOf)=>[...new Set(d.ledger.map(categoryOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+
+const RECORD_KIND={accounts:'Account',invest:'Investment',ledger:'Transaction',loans:'Loan'};
+// Finds records containing every word typed. Name matches come first, then the newest.
+function searchRecords(d,query,noteOf=()=>''){
+ const terms=words(query);
+ if(!terms.length)return [];
+ const names=new Map(d.accounts.map(a=>[a.id,a.name])), cur=currencyOf(d), out=[];
+ const add=(key,r,date,amount,currency,texts)=>{
+  if(!hasWords(terms,[r.name,RECORD_KIND[key],date,currency,amount===null?'':(amount/100).toFixed(2),noteOf(r),...texts]))return;
+  const name=plain(r.name);
+  out.push({key,id:r.id,name:r.name,kind:key==='loans'&&r.direction==='borrowed'?'Debt':RECORD_KIND[key],date,amount,currency,detail:texts[0],rank:!hasWords(terms,[name])?2:name.startsWith(terms.join(' '))?0:1});
+ };
+ for(const a of d.accounts)add('accounts',a,a.openingDate,null,a.currency,[a.type+(a.archived?' · archived':''),a.description||'']);
+ for(const i of d.invest)add('invest',i,i.date,i.value,d.settings.currency,[i.type,'holding']);
+ for(const r of d.ledger)add('ledger',r,r.date,r.amount,cur(r),[r.type,...[r.account,r.from,r.to].filter(Boolean).map(x=>names.get(x)||'')]);
+ for(const l of d.loans)add('loans',l,l.date,remaining(l),d.settings.currency,[l.direction==='lent'?'You lent':'You borrowed',remaining(l)?'outstanding':'paid in full','debt']);
+ return out.sort((a,b)=>a.rank-b.rank||b.date.localeCompare(a.date)||a.name.localeCompare(b.name));
+}
+
+// Everything worth telling the user, taken only from the data. level: action (something is due), warning, or info.
+// An ID changes when the situation does, so a notification that was read shows as new only if something changed.
+function notices(d,today,money,dateText){
+ const out=[], add=(level,id,title,body,view,rec)=>out.push({level,id,title,body,view,rec});
+ for(const l of d.loans){
+  const left=remaining(l), next=nextReminder(l);
+  if(left<=0)continue;
+  if(next&&next<=today)add('action','due:'+l.id+':'+next,'Follow-up due: '+l.name,money(left)+' outstanding. The 15-day follow-up was scheduled for '+dateText(next)+'.','loans',l.id);
+  else if(next)add('info','lent:'+l.id+':'+left,'Money owed to you: '+l.name,money(left)+' outstanding. Next follow-up '+dateText(next)+'.','loans',l.id);
+  else add('info','debt:'+l.id+':'+left,'Money you owe: '+l.name,money(left)+' left to repay.','loans',l.id);
+ }
+ for(const f of flags(d,today))add('warning','flag:'+f.title+':'+f.body,f.title,f.body,'invest');
+ const balances=accountBalances(d,today);
+ for(const a of d.accounts){
+  const b=balances.get(a.id);
+  if(!a.archived&&a.type!=='credit'&&b<0)add('warning','below:'+a.id+':'+b,'Balance below zero: '+a.name,'The recorded balance is '+money(b,a.currency)+'. An income, transfer or opening balance may be missing.','accounts',a.id);
+ }
+ const order=['action','warning','info'];
+ return out.sort((a,b)=>order.indexOf(a.level)-order.indexOf(b.level));
+}
+
+'use strict';
+// Small building blocks shared by the pages.
+const ICONS={
+ in:'M12 19V5M5 12l7-7 7 7',out:'M12 5v14M5 12l7 7 7-7',wallet:'M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M17 13h.01',
+ invest:'M3 17l6-6 4 4 8-8M15 7h6v6',coins:'M12 7a8 3 0 1 0 0 .01M4 7v5c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12v5c0 1.7 3.6 3 8 3s8-1.3 8-3v-5',
+ loan:'M3 8h18v10H3zM3 12h18M7 16h3M16 5l-4-2-4 2',ledger:'M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3',
+ ok:'M20 6 9 17l-5-5',action:'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',warning:'M12 9v4M12 17h.01M10.3 3.9 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0',info:'M12 11v5M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z'
+};
+const icon=name=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="'+ICONS[name]+'"/></svg>';
+// An empty state with an icon, a short explanation and optional buttons.
+const emptyState=(name,title,text,buttons='')=>'<div class="empty"><span class="chip">'+icon(name)+'</span><h3>'+title+'</h3><p>'+text+'</p>'+(buttons?'<div class="actions">'+buttons+'</div>':'')+'</div>';
+const rowList=items=>'<ul class="rows">'+items.join('')+'</ul>';
+// Opens a list row. The key lets search and notifications jump to it.
+const rowStart=(key,rowId)=>'<li class="row" tabindex="-1" data-rec="'+esc(key+':'+rowId)+'">';
+// Gain or loss in words, sign, arrow and colour, so it never depends on colour alone.
+function gainText(gain,cost,currency){
+ const rate=cost?' ('+(100*Math.abs(gain)/cost).toFixed(1)+'%)':'';
+ return gain===0?'<span class="muted">No gain or loss</span>':'<span class="'+(gain<0?'negative':'positive')+'">'+(gain<0?'▼ Loss ':'▲ Gain ')+fmt(Math.abs(gain),currency)+rate+'</span>';
+}
+
+'use strict';
+// Charts are plain HTML and CSS drawn from insights.js. Bar lengths are the only place amounts become fractions;
+// every number shown is formatted from whole minor units.
+const FLOW_MONTHS=6, CHART_HOLDINGS=6;
+let flowCurrency=''; // currency chosen for the income chart; '' means the first available
+const shortMoney=n=>new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(n/100);
+const monthName=(key,style)=>new Intl.DateTimeFormat('en-GB',{month:style,...(style==='long'?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(day(key+'-01')*DAY));
+// The first round number (1, 2, 4, 5 or 10 times a power of ten) at or above n, so the half-way line is round too.
+function axisTop(n){
+ let step=100;while(step*10<n)step*=10;
+ return [1,2,4,5,10].map(x=>x*step).find(x=>x>=n);
+}
+const share=(n,top)=>top>0?(100*n/top).toFixed(2):'0';
+const legendKey=items=>'<div class="legend">'+items.map(([cls,name])=>'<span><i class="'+cls+'"></i>'+name+'</span>').join('')+'</div>';
+
+function flowChart(d,today){
+ const options=flowCurrencies(d,today), title='Income vs. expenses';
+ if(!options.length)return panel(title,emptyState('ledger','No income or expenses in the last six months','Record what comes in and goes out to see each month side by side.',controls('new','Add transaction',attr('view','ledger'),'primary')));
+ const currency=options.includes(flowCurrency)?flowCurrency:options[0], months=monthlyFlow(d,today,currency,FLOW_MONTHS);
+ const top=axisTop(Math.max(...months.flatMap(m=>[m.income,m.expense])));
+ const picker=options.length>1?'<label class="pick">Currency <select id="flowCurrency">'+options.map(c=>'<option'+(c===currency?' selected':'')+'>'+c+'</option>').join('')+'</select></label>':'';
+ const columns=months.map(m=>{
+  const name=monthName(m.key,'long'), a=fmt(m.income,currency), b=fmt(m.expense,currency), net=fmt(m.net,currency);
+  return '<div class="month" data-month="'+m.key+'" tabindex="0" role="img" aria-label="'+esc(name+': income '+a+', expenses '+b+', net '+net)+'"><div class="bars"><i class="s1" style="height:'+share(m.income,top)+'%"></i><i class="s2" style="height:'+share(m.expense,top)+'%"></i></div><span>'+monthName(m.key,'short')+'</span>'+
+  '<div class="tip"><b>'+name+'</b><span><i class="s1"></i>Income<em>'+a+'</em></span><span><i class="s2"></i>Expenses<em>'+b+'</em></span><span>Net<em>'+net+'</em></span></div></div>';
+ }).join('');
+ const table='<details><summary>Show as table</summary><div class="scroll" tabindex="0" role="region" aria-label="Income and expenses table"><table><thead><tr><th scope="col">Month</th><th scope="col">Income</th><th scope="col">Expenses</th><th scope="col">Net</th></tr></thead><tbody>'+
+  months.map(m=>'<tr><th scope="row">'+monthName(m.key,'long')+'</th><td>'+fmt(m.income,currency)+'</td><td>'+fmt(m.expense,currency)+'</td><td>'+fmt(m.net,currency)+'</td></tr>').join('')+'</tbody></table></div></details>';
+ return panel(title,'<div class="muted">Last six months in '+currency+', this month to date. Transfers excluded'+(options.length>1?'; other currencies are shown separately':'')+'.</div>'+legendKey([['s1','Income'],['s2','Expenses']])+
+  '<div class="flow" role="group" aria-label="Income and expenses by month in '+currency+'"><div class="axis" aria-hidden="true"><span>'+shortMoney(top)+'</span><span>'+shortMoney(top/2)+'</span><span>0</span></div><div class="months">'+columns+'</div></div>'+table,picker);
+}
+function holdingsChart(d,limit=Infinity){
+ const all=holdings(d), title='Investment performance', currency=d.settings.currency;
+ if(!all.length)return panel(title,emptyState('invest','No investments yet','Add what you paid and today’s value to compare them.',controls('new','Add investment',attr('view','invest'),'primary')));
+ const shown=all.slice(0,limit), top=Math.max(...shown.flatMap(h=>[h.cost,h.value]));
+ const bar=(cls,name,n)=>'<div class="hbar"><span>'+name+'</span><div><i class="'+cls+'" style="width:'+share(n,top)+'%"></i></div><b>'+fmt(n,currency)+'</b></div>';
+ return panel(title,'<div class="muted">Cost and latest value you entered, in '+currency+'. Gains and losses are unrealized.'+(shown.length<all.length?' Showing the '+shown.length+' largest of '+all.length+' holdings.':'')+'</div>'+
+  '<ul class="holdings">'+shown.map(h=>'<li><div class="hhead"><h3>'+esc(h.name)+'</h3>'+gainText(h.gain,h.cost,currency)+'</div>'+bar('s2','Cost',h.cost)+bar('s1','Value',h.value)+'</li>').join('')+'</ul>',
+  shown.length<all.length?controls('go','View all',attr('view','invest')):'');
+}
+
+'use strict';
+// Global search. It only reads records; choosing a result opens its page and moves to it.
+const SEARCH_LIMIT=12;
+const search={results:[],active:-1};
+function closeSearch(){
+ search.active=-1;$('searchPanel').hidden=true;
+ $('search').setAttribute('aria-expanded','false');$('search').removeAttribute('aria-activedescendant');
+}
+function markResult(i){
+ search.active=i;
+ [...$('searchList').children].forEach((el,n)=>{el.setAttribute('aria-selected',String(n===i));if(n===i)el.scrollIntoView({block:'nearest'})});
+ if(i<0)$('search').removeAttribute('aria-activedescendant');else $('search').setAttribute('aria-activedescendant','result-'+i);
+}
+function runSearch(){
+ const query=$('search').value.trim();
+ if(!query){closeSearch();$('searchStatus').textContent='';return}
+ const found=locked()?[]:searchRecords(data(),query,r=>originalValue(r,'cat')||originalValue(r,'type'));
+ search.results=found.slice(0,SEARCH_LIMIT);
+ $('searchList').innerHTML=search.results.map((r,i)=>'<li role="option" id="result-'+i+'" data-result="'+i+'" aria-selected="false"><span class="tag">'+r.kind+'</span><span class="what"><b>'+esc(r.name)+'</b><small>'+esc(r.detail)+' · '+dateLabel(r.date)+'</small></span>'+(r.amount===null?'':'<span class="money">'+fmt(r.amount,r.currency)+'</span>')+'</li>').join('');
+ const more=found.length-search.results.length;
+ const note=locked()?'Search is unavailable until your saved data is fixed. See Backup & restore on the Overview.':!found.length?'No records match “'+query+'”. Try a name, type, account or date such as 2026-12.':more?'Showing the first '+SEARCH_LIMIT+' of '+found.length+'. Type more to narrow it down.':'';
+ $('searchList').hidden=!found.length;$('searchEmpty').textContent=note;$('searchEmpty').hidden=!note;
+ $('searchPanel').hidden=false;$('search').setAttribute('aria-expanded','true');
+ $('searchStatus').textContent=note||found.length+(found.length===1?' result':' results');
+ markResult(found.length?0:-1);
+}
+function openResult(i){
+ const r=search.results[i];if(!r)return;
+ $('search').value='';$('searchStatus').textContent='';closeSearch();goRecord(r.key,r.id);
+}
+function initSearch(){
+ const box=$('search');
+ box.addEventListener('input',runSearch);
+ box.addEventListener('focus',()=>{if(box.value.trim())runSearch()});
+ box.addEventListener('blur',closeSearch);
+ box.addEventListener('keydown',e=>{
+  const n=search.results.length, open=$('searchPanel').hidden===false;
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&box.value.trim()){
+   e.preventDefault();
+   if(!open)runSearch();else if(n)markResult((search.active+(e.key==='ArrowDown'?1:n-1))%n);
+  }else if(e.key==='Enter'&&open){e.preventDefault();openResult(search.active)}
+  else if(e.key==='Escape'){e.preventDefault();if(open)closeSearch();else box.value=''}
+ });
+ // Keeps focus in the box, so the list is still open when the click arrives.
+ $('searchPanel').addEventListener('mousedown',e=>e.preventDefault());
+ $('searchList').addEventListener('click',e=>{const li=e.target.closest('[data-result]');if(li)openResult(Number(li.dataset.result))});
+ document.addEventListener('keydown',e=>{
+  if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||$('editor').open||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName||''))return;
+  e.preventDefault();box.focus();
+ });
+}
+
+'use strict';
+// Transaction filters. They choose which rows are shown; the ledger itself is never touched.
+const LEDGER_PAGE=50;
+const noFilter=()=>({type:'',from:'',to:'',text:'',category:''});
+let ledgerFilter=noFilter(), ledgerLimit=LEDGER_PAGE;
+const filtering=()=>Object.values(ledgerFilter).some(Boolean);
+function resetFilter(){ledgerFilter=noFilter();ledgerLimit=LEDGER_PAGE}
+const categoryOf=r=>originalValue(r,'cat');
+function filterBar(categories){
+ const f=ledgerFilter, types=[['','All'],['Income','Income'],['Expense','Expenses'],['Transfer','Transfers']];
+ return '<div class="filters" role="group" aria-label="Filter transactions"><div class="seg" role="group" aria-label="Type">'+types.map(([k,name])=>controls('filterType',name,attr('type',k)+' aria-pressed="'+(f.type===k)+'"','')).join('')+'</div>'+
+  '<label>Description<input type="search" id="filterText" maxlength="70" autocomplete="off" value="'+esc(f.text)+'"></label><label>From<input type="date" id="filterFrom" value="'+esc(f.from)+'"></label><label>To<input type="date" id="filterTo" value="'+esc(f.to)+'"></label>'+
+  (categories.length?'<label>Version 1 category<select id="filterCategory"><option value="">All</option>'+categories.map(c=>'<option'+(c===f.category?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label>':'')+'</div>';
+}
+function ledgerRows(){
+ const d=data(), f=ledgerFilter, rows=filterLedger(d,f,categoryOf), shown=rows.slice(0,ledgerLimit), cur=currencyOf(d);
+ if(!d.ledger.length)return emptyState('ledger','No transactions yet','Record your income, bills and transfers to see what you keep each month.');
+ const status='<div class="count"><span class="muted" role="status">'+(filtering()?rows.length+' of '+plural(d.ledger.length,'transaction')+' match':plural(d.ledger.length,'transaction'))+'</span>'+(filtering()?controls('filterClear','Clear filters'):'')+'</div>';
+ if(!rows.length)return status+emptyState('ledger','No transactions match these filters',f.from&&f.to&&f.from>f.to?'The From date is after the To date.':'Your transactions are unchanged. Try a wider date range or clear the filters.');
+ let month='';
+ return status+rowList(shown.map(r=>{
+  const key=r.date.slice(0,7), head=key===month?'':'<li class="monthhead"><h3>'+monthName(key,'long')+'</h3></li>';month=key;
+  return head+txRow(r,cur,controls('edit','Edit',attr('id',r.id)+named('Edit',r))+controls('remove','Delete',attr('id',r.id)+named('Delete',r),'secondary danger'));
+ }))+(rows.length>shown.length?'<div class="more">'+controls('filterMore','Show '+Math.min(LEDGER_PAGE,rows.length-shown.length)+' more')+'</div>':'');
+}
+// Typing updates only the rows, so the box being typed in keeps its focus.
+function onFilterInput(target){
+ const field={filterText:'text',filterFrom:'from',filterTo:'to',filterCategory:'category'}[target.id];
+ if(!field)return false;
+ ledgerFilter[field]=target.value;ledgerLimit=LEDGER_PAGE;$('ledgerRows').innerHTML=ledgerRows();return true;
+}
+function onFilterAction(action,button){
+ if(action==='filterType'){ledgerFilter.type=button.type||'';ledgerLimit=LEDGER_PAGE}
+ else if(action==='filterClear')resetFilter();
+ else if(action==='filterMore')ledgerLimit+=LEDGER_PAGE;
+ else return false;
+ render();return true;
+}
+
+'use strict';
+// The notifications popover. notices() in insights.js decides what to say; this file shows it and remembers what was read.
+// Read marks are a display setting under their own key, and are never part of the financial data or backups.
+const READ_KEY='finregret-tracker-v2-read-notices', LEVELS={action:'Action needed',warning:'Check',info:'For information'};
+let readNotices=new Set(), demoRead=new Set(), currentNotices=[];
+const readSet=()=>demo?demoRead:readNotices;
+function loadRead(){try{const v=JSON.parse(localStorage.getItem(READ_KEY));if(Array.isArray(v))readNotices=new Set(v.filter(x=>typeof x==='string'))}catch{}}
+function markRead(ids){
+ // Marks for situations that no longer exist are dropped, so the list can't grow forever.
+ const now=new Set(currentNotices.map(n=>n.id)), next=new Set([...readSet()].filter(x=>now.has(x)).concat(ids));
+ if(demo){demoRead=next;return}
+ readNotices=next;try{localStorage.setItem(READ_KEY,JSON.stringify([...next]))}catch{}
+}
+function renderNotices(){
+ currentNotices=locked()?[]:notices(data(),today(),fmt,dateLabel);
+ const read=readSet(), unread=currentNotices.filter(n=>!read.has(n.id)).length;
+ $('bellCount').hidden=!unread;$('bellCount').textContent=unread>9?'9+':String(unread);
+ $('bell').setAttribute('aria-label',unread?'Notifications, '+unread+' unread':'Notifications');
+ const list=currentNotices.map((n,i)=>'<li><button type="button" data-notice="'+i+'"'+(read.has(n.id)?'':' class="unread"')+'><span class="chip '+n.level+'">'+icon(n.level)+'</span><span class="what"><small>'+LEVELS[n.level]+(read.has(n.id)?'':' · Unread')+'</small><b>'+esc(n.title)+'</b><span>'+esc(n.body)+'</span></span></button></li>').join('');
+ $('noticePanel').innerHTML='<div class="bar"><h2>Notifications</h2>'+(unread?'<button type="button" class="secondary" data-notice="all">Mark all read</button>':'')+'</div>'+
+  (list?'<ul>'+list+'</ul>':locked()?emptyState('info','Notifications are paused','Your saved data needs attention first. See Backup &amp; restore on the Overview.'):emptyState('ok','You’re all caught up','Loan follow-ups, outstanding loans and portfolio checks appear here.'));
+}
+function toggleNotices(open,refocus=true){
+ $('noticePanel').hidden=!open;$('bell').setAttribute('aria-expanded',String(open));
+ if(open)$('noticePanel').focus();else if(refocus)$('bell').focus();
+}
+function openNotice(which){
+ if(which==='all'){markRead(currentNotices.map(n=>n.id));renderNotices();$('noticePanel').focus();return}
+ const n=currentNotices[Number(which)];if(!n)return;
+ markRead([n.id]);toggleNotices(false,false);goRecord(n.view,n.rec);
+}
+function initNotices(){
+ loadRead();
+ const isOpen=()=>$('noticePanel').hidden===false;
+ $('bell').addEventListener('click',()=>toggleNotices(!isOpen()));
+ $('noticePanel').addEventListener('click',e=>{const b=e.target.closest('[data-notice]');if(b)openNotice(b.dataset.notice)});
+ $('noticeMenu').addEventListener('keydown',e=>{
+  if(!isOpen())return;
+  if(e.key==='Escape'){e.preventDefault();toggleNotices(false);return}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+  const items=[...$('noticePanel').querySelectorAll('button')], at=items.indexOf(document.activeElement);
+  if(items.length){e.preventDefault();items[e.key==='ArrowDown'?(at+1)%items.length:(at<=0?items.length:at)-1].focus()}
+ });
+ // Closes when focus or a click goes elsewhere. A re-render removes the focused button, which isn't leaving.
+ $('noticeMenu').addEventListener('focusout',e=>{if(isOpen()&&e.relatedTarget&&!$('noticeMenu').contains(e.relatedTarget))toggleNotices(false,false)});
+ document.addEventListener('pointerdown',e=>{if(isOpen()&&!$('noticeMenu').contains(e.target))toggleNotices(false,false)});
+}
+
+'use strict';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='finregret-tracker-v2';
@@ -573,7 +1017,19 @@ function lockedNotice(){toast('Your saved data needs attention first. Use Backup
 function download(name,text,type){
  const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function nav(target){view=target;legacy.report=null;toast('');render()}
+function nav(target){view=target;entering=true;legacy.report=null;toast('');render();window.scrollTo?.(0,0)}
+// Opens a record's page and moves to it, clearing filters that could hide it.
+function goRecord(target,recordId){
+ if(target==='ledger'){
+  resetFilter();
+  const at=filterLedger(data(),ledgerFilter).findIndex(r=>r.id===recordId);
+  ledgerLimit=Math.max(LEDGER_PAGE,at+1);
+ }
+ nav(target);
+ const row=[...$('content').querySelectorAll('[data-rec]')].find(el=>el.dataset.rec===target+':'+recordId);
+ if(!row){$('title').focus();return}
+ row.className+=' found';row.focus();row.scrollIntoView({block:'center'});
+}
 const titles={
  home:['Your money, in one place','See what you’ve invested, what’s changed, and who owes you.'],
  invest:['Investments','Track what you put in and what your holdings are worth now.'],
@@ -582,31 +1038,48 @@ const titles={
  loans:['Loans & debts','Track money you lent or borrowed, and log each repayment.']
 };
 const controls=(action,label,extra='',cls='secondary')=>'<button type="button" class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+// Tells repeated buttons apart for screen readers, for example “Edit, Rent”.
+const named=(text,r)=>' aria-label="'+esc(text+', '+r.name)+'"';
 const attr=(k,v)=>'data-'+k+'="'+esc(v)+'"';
-const tile=(name,n,note,cls='',currency)=>'<article class="tile"><span>'+name+'</span><strong class="'+cls+'">'+fmt(n,currency)+'</strong><small>'+note+'</small></article>';
+// --n is the amount's length, so the stylesheet can size it to stay on one line and never split a number.
+const tile=(name,n,note,cls='',currency,symbol='')=>'<article class="tile" style="--n:'+fmt(n,currency).length+'">'+(symbol?'<i class="chip">'+icon(symbol)+'</i>':'')+'<span>'+name+'</span><strong class="'+cls+'">'+fmt(n,currency)+'</strong><small>'+note+'</small></article>';
 const blank=s=>'<p class="blank">'+s+'</p>';
 function reminderRows(){
  const t=today();
  const loans=data().loans.map(l=>[l,nextReminder(l)]).filter(([,date])=>date).sort((a,b)=>a[1].localeCompare(b[1]));
- return loans.length?loans.map(([l,d])=>'<div class="row"><div><h3>'+esc(l.name)+'</h3><div><span class="money">'+fmt(remaining(l))+'</span> outstanding</div><div class="'+(d<=t?'warn':'muted')+'">'+(d<=t?'Follow-up due · ':'Next follow-up · ')+dateLabel(d)+'</div></div><div class="actions">'+(d<=t?controls('ack','Mark followed up',attr('id',l.id)):controls('calendar','Calendar file',attr('id',l.id)))+'</div></div>').join(''):blank('No active lending reminders. Add money you lent to start a 15-day schedule.');
+ return loans.length?rowList(loans.map(([l,d])=>'<li class="row"><div><h3>'+esc(l.name)+'</h3><div><span class="money">'+fmt(remaining(l))+'</span> outstanding</div><div class="'+(d<=t?'warn':'muted')+'">'+(d<=t?'Follow-up due · ':'Next follow-up · ')+dateLabel(d)+'</div></div><div class="actions">'+(d<=t?controls('ack','Mark followed up',attr('id',l.id)+named('Mark followed up',l)):controls('calendar','Calendar file',attr('id',l.id)+named('Calendar file',l)))+'</div></li>')):blank('No active lending reminders. Add money you lent to start a 15-day schedule.');
 }
 function alertRows(){
  const f=flags(data(),today());
- return f.length?f.map(a=>'<div class="row"><div><h3 class="warn">'+esc(a.title)+'</h3><div class="muted">'+esc(a.body)+'</div></div></div>').join(''):blank(data().invest.length?'No concentration or older-value flags in the entries you’ve added. This doesn’t assess overall investment risk.':'Add an investment to see portfolio checks.');
+ return f.length?rowList(f.map(a=>'<li class="row"><div><h3 class="warn">'+icon('warning')+' '+esc(a.title)+'</h3><div class="muted">'+esc(a.body)+'</div></div></li>')):blank(data().invest.length?'No concentration or older-value flags in the entries you’ve added. This doesn’t assess overall investment risk.':'Add an investment to see portfolio checks.');
 }
 function panel(title,body,action=''){return '<section class="panel"><div class="bar"><h2>'+title+'</h2>'+action+'</div>'+body+'</section>'}
-function overview(){
- const s=summary(data(),today()), sign=s.profit<0?'negative':s.profit>0?'positive':'';
- const rate=s.invested?' · '+(100*s.profit/s.invested).toFixed(1)+'%':'';
+// Account totals, one block per currency. Currencies are never added together. Lines that are zero are left out.
+function accountSummary(){
+ const groups=accountTotals(data(),today()), line=(name,n,c,cls='')=>n||cls==='big'?'<div><dt>'+name+'</dt><dd class="'+cls+'">'+fmt(n,c)+'</dd></div>':'';
+ return panel('Accounts',groups.length?groups.map(g=>'<h3 class="eyebrow">'+esc(g.currency)+'</h3><dl class="sums">'+line('Available cash',g.available,g.currency,'big')+line('Bank',g.bank,g.currency)+line('Savings',g.savings,g.currency)+line('Cash',g.cash,g.currency)+line('Investment accounts (cash held)',g.investment,g.currency)+line('Credit owed',g.creditOwed,g.currency,g.creditOwed>0?'negative':'')+'</dl>').join('')+(groups.length>1?'<div class="muted">Each currency is shown on its own. Nothing is converted.</div>':''):
+  emptyState('wallet','No accounts yet','Add your bank, savings, cash or credit accounts to see balances here.',controls('new','Add account',attr('view','accounts'),'primary')),groups.length?controls('go','View accounts',attr('view','accounts')):'');
+}
+function recentPanel(){
+ const d=data(), cur=currencyOf(d), rows=newestFirst(d.ledger).slice(0,6);
+ return panel('Recent transactions',rows.length?rowList(rows.map(r=>txRow(r,cur,''))):emptyState('ledger','No transactions yet','Your latest income, expenses and transfers will appear here.'),rows.length?controls('go','View all',attr('view','ledger')):'');
+}
+function currencyPanel(){
  const curr=data().settings.currency;
- const fixed=currencyFixed(), other=otherCurrencyCount(data(),today());
- return '<div class="tiles">'+tile('Total invested',s.invested,'Cost of current holdings')+tile('Portfolio value',s.value,'Latest values you entered')+
- tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign)+tile('People owe you',s.owed,'Outstanding personal loans')+
- tile('You owe',s.owing,'Outstanding debts')+tile('Monthly income less expenses',s.incoming-s.outgoing,'Transfers excluded'+otherNote(other))+'</div><div class="cols">'+
- panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
- panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div>'+
- panel('Workspace currency',fixed?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.'+(undoHoldsCurrency()&&!currencyLocked(data())?' Undo can still restore a deleted entry recorded in '+esc(curr)+', so the currency can’t change until you close the app.':'')+'</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency" style="width:auto;display:inline-block;margin:0">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>')+
- backupPanel()+legacyPanel();
+ return panel('Workspace currency',currencyFixed()?'<div class="muted">'+esc(curr)+' · Used for investments, loans and transactions without an account. Accounts keep their own currency. No currency conversion.'+(undoHoldsCurrency()&&!currencyLocked(data())?' Undo can still restore a deleted entry recorded in '+esc(curr)+', so the currency can’t change until you close the app.':'')+'</div>':'<label class="inline">Workspace currency (default for new accounts) <select id="currency">'+CURRENCIES.map(c=>'<option'+(c===curr?' selected':'')+'>'+c+'</option>').join('')+'</select></label>');
+}
+function overview(){
+ const d=data(), s=summary(d,today()), net=s.incoming-s.outgoing, sign=n=>n<0?'negative':n>0?'positive':'';
+ const rate=s.invested?' · '+(100*s.profit/s.invested).toFixed(1)+'%':'', note='This month'+otherNote(otherCurrencyCount(d,today()));
+ const start=!locked()&&!recordCount(d)?'<section class="panel start"><div><h2>Start with your own numbers</h2><p class="muted">Add an account, a transaction, an investment or a loan. To look around first, choose “Try sample data”.</p></div><div class="actions">'+controls('new','Add account',attr('view','accounts'),'primary')+controls('new','Add transaction',attr('view','ledger'))+controls('new','Add investment',attr('view','invest'))+controls('new','Add loan or debt',attr('view','loans'))+'</div></section>':'';
+ // Damaged saved data comes first, because nothing else on the page is meaningful until it is resolved.
+ return (locked()?backupPanel():'')+start+'<div class="tiles four">'+
+  tile('Monthly income',s.incoming,note,'',undefined,'in')+tile('Monthly expenses',s.outgoing,note,'',undefined,'out')+tile('Net cash flow',net,'Income less expenses · transfers excluded',sign(net),undefined,'wallet')+tile('Portfolio value',s.value,'Latest values you entered','',undefined,'invest')+
+  tile('Investment gain / loss',s.profit,'Unrealized · excludes income'+rate,sign(s.profit),undefined,'invest')+tile('Total invested',s.invested,'Cost of current holdings','',undefined,'coins')+tile('People owe you',s.owed,'Outstanding personal loans','',undefined,'loan')+tile('You owe',s.owing,'Outstanding debts','',undefined,'loan')+'</div>'+
+  '<div class="cols wide"><div class="stack">'+flowChart(d,today())+holdingsChart(d,CHART_HOLDINGS)+recentPanel()+'</div><div class="stack">'+accountSummary()+
+  panel('Loan reminders','<div class="muted">Every 15 days while money is outstanding. Due reminders appear when you open the app.</div>'+reminderRows(),controls('go','View loans',attr('view','loans')))+
+  panel('Portfolio checks','<div class="muted">Based only on the values you enter. No buy or sell recommendations.</div>'+alertRows())+'</div></div>'+
+  currencyPanel()+(locked()?'':backupPanel())+legacyPanel();
 }
 const problemList=(lines,limit=8)=>'<ul class="problems">'+lines.slice(0,limit).map(s=>'<li>'+esc(s)+'</li>').join('')+(lines.length>limit?'<li>…and '+(lines.length-limit)+' more.</li>':'')+'</ul>';
 function backupPanel(){
@@ -622,12 +1095,10 @@ function backupPanel(){
   '<div class="actions">'+controls('export','Export backup')+controls('import','Import backup','','primary')+'</div>');
 }
 function investPage(){
- const all=data().invest;
- const rows=all.map(i=>{
-  const pl=i.value-i.cost;
-  return '<div class="row"><div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+originalNote(i,'type','type')+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(pl<0?'negative':'positive')+'">'+fmt(pl)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id))+controls('remove','Delete',attr('id',i.id),'secondary danger')+'</div></div>';
- }).join('');
- return '<div class="cols">'+panel('Holdings',rows||blank('No holdings yet. Add what you paid and today’s estimated value.'),controls('add','Add investment','','primary'))+panel('Portfolio checks',alertRows())+'</div>';
+ const d=data(), s=summary(d,today());
+ const rows=d.invest.map(i=>rowStart('invest',i.id)+'<div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.type)+originalNote(i,'type','type')+' · Value entered '+dateLabel(i.date)+'</div><div>Cost '+fmt(i.cost)+' · Value '+fmt(i.value)+' · <span class="'+(i.value<i.cost?'negative':'positive')+'">'+fmt(i.value-i.cost)+' gain / loss</span></div></div><div class="actions">'+controls('edit','Edit / update value',attr('id',i.id)+named('Edit / update value',i))+controls('remove','Delete',attr('id',i.id)+named('Delete',i),'secondary danger')+'</div></li>');
+ return '<div class="tiles">'+tile('Total invested',s.invested,'Cost of current holdings')+tile('Portfolio value',s.value,'Latest values you entered')+tile('Investment gain / loss',s.profit,'Unrealized · excludes income',s.profit<0?'negative':s.profit>0?'positive':'')+'</div>'+
+  '<div class="cols wide"><div class="stack">'+panel('Holdings',rows.length?rowList(rows):emptyState('invest','No holdings yet','Add what you paid and today’s estimated value.'),controls('add','Add investment','','primary'))+(rows.length?holdingsChart(d):'')+'</div>'+panel('Portfolio checks',alertRows())+'</div>';
 }
 const otherNote=n=>n?' · '+n+' in other currencies not included':'';
 const TYPE_LABEL={cash:'Cash',bank:'Bank',savings:'Savings',investment:'Investment',credit:'Credit'};
@@ -637,12 +1108,13 @@ function txAccounts(r){
  if(r.from)return ' · '+accountName(r.from)+' → '+accountName(r.to);
  return r.type==='Transfer'&&data().accounts.length?' · no accounts (recorded before accounts)':'';
 }
-const txRow=(r,cur,actions)=>'<div class="row"><div><h3>'+esc(r.name)+'</h3><div class="muted">'+esc(r.type)+' · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></div>';
+const txRow=(r,cur,actions)=>rowStart('ledger',r.id)+'<div><h3>'+esc(r.name)+'</h3><div class="muted"><span class="tag '+r.type.toLowerCase()+'">'+esc(r.type)+'</span> · '+dateLabel(r.date)+txAccounts(r)+originalNote(r,'cat','category')+'</div></div><div class="actions"><span class="money">'+fmt(r.amount,cur(r))+'</span>'+actions+'</div></li>';
 function ledgerPage(){
- const dataRows=[...data().ledger].sort((a,b)=>b.date.localeCompare(a.date));
- const s=summary(data(),today()), cur=currencyOf(data()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
+ const categories=ledgerCategories(data(),categoryOf);
+ if(!categories.includes(ledgerFilter.category))ledgerFilter.category='';
+ const s=summary(data(),today()), note='Manual entries'+otherNote(otherCurrencyCount(data(),today()));
  return '<div class="tiles">'+tile('Income this month',s.incoming,note)+tile('Expenses this month',s.outgoing,note)+tile('Net this month',s.incoming-s.outgoing,'Transfers excluded')+'</div>'+
- panel('Transaction history',dataRows.map(r=>txRow(r,cur,+controls('edit','Edit',attr('id',r.id))+controls('remove','Delete',attr('id',r.id),'secondary danger'))).join('')||blank('No transactions yet.'),controls('add','Add transaction','','primary'));
+ panel('Transaction history',(data().ledger.length?filterBar(categories):'')+'<div id="ledgerRows">'+ledgerRows()+'</div>',controls('add','Add transaction','','primary'));
 }
 function accountsPage(){
  const d=data(), t=today(), bal=accountBalances(d,t), cur=currencyOf(d), groups=accountTotals(d,t);
@@ -652,26 +1124,40 @@ function accountsPage(){
  const owed=(n,c)=>n<=0?fmt(0-n,c)+' owed':fmt(n,c)+' in credit';
  const row=a=>{
   const b=bal.get(a.id);
-  return '<div class="row"><div><h3>'+esc(a.name)+'</h3><div class="muted">'+TYPE_LABEL[a.type]+' · '+esc(a.currency)+' · Opening '+(a.type==='credit'?owed(a.opening,a.currency):fmt(a.opening,a.currency))+' on '+dateLabel(a.openingDate)+'</div>'+
+  return rowStart('accounts',a.id)+'<div><h3>'+esc(a.name)+'</h3><div class="muted">'+TYPE_LABEL[a.type]+' · '+esc(a.currency)+' · Opening '+(a.type==='credit'?owed(a.opening,a.currency):fmt(a.opening,a.currency))+' on '+dateLabel(a.openingDate)+'</div>'+
   (a.description?'<div class="muted">'+esc(a.description)+'</div>':'')+'<div><strong>'+(a.type==='credit'?owed(b,a.currency):fmt(b,a.currency))+'</strong></div></div><div class="actions">'+
-  (a.archived?controls('reactivate','Reactivate',attr('id',a.id)):controls('edit','Edit',attr('id',a.id))+controls('archive','Archive',attr('id',a.id)))+controls('remove','Delete',attr('id',a.id),'secondary danger')+'</div></div>';
+  (a.archived?controls('reactivate','Reactivate',attr('id',a.id)+named('Reactivate',a)):controls('edit','Edit',attr('id',a.id)+named('Edit',a))+controls('archive','Archive',attr('id',a.id)+named('Archive',a)))+controls('remove','Delete',attr('id',a.id)+named('Delete',a),'secondary danger')+'</div></li>';
  };
  const active=d.accounts.filter(a=>!a.archived), archived=d.accounts.filter(a=>a.archived), recent=recentAccountTransactions(d);
- return totals+'<div class="cols">'+panel('Your accounts',active.map(row).join('')||blank('No active accounts. Add the cash, bank, savings, investment or credit accounts you want to track.'),controls('add','Add account','','primary'))+
- panel('Recent account transactions','<div class="muted">Investment holdings stay on the Investments page and aren’t added to account totals.</div>'+(recent.map(r=>txRow(r,cur,'')).join('')||blank('Transactions linked to an account will appear here.')))+'</div>'+
- (archived.length?panel('Archived accounts','<div class="muted">Archived accounts keep their transaction history and can’t receive new transactions.</div>'+archived.map(row).join('')):'');
+ return totals+'<div class="cols">'+panel('Your accounts',active.length?rowList(active.map(row)):emptyState('wallet','No active accounts','Add the cash, bank, savings, investment or credit accounts you want to track.'),controls('add','Add account','','primary'))+
+ panel('Recent account transactions','<div class="muted">Investment holdings stay on the Investments page and aren’t added to account totals.</div>'+(recent.length?rowList(recent.map(r=>txRow(r,cur,''))):blank('Transactions linked to an account will appear here.')))+'</div>'+
+ (archived.length?panel('Archived accounts','<div class="muted">Archived accounts keep their transaction history and can’t receive new transactions.</div>'+rowList(archived.map(row))):'');
 }
 function loansPage(){
- const all=data().loans;
+ const all=data().loans, s=summary(data(),today()), t=today(), due=all.filter(l=>{const n=nextReminder(l);return n&&n<=t}).length;
  const rows=all.map(l=>{
  const left=remaining(l);
- const history=l.payments.length?'<details><summary>'+l.payments.length+' repayment'+(l.payments.length===1?'':'s')+'</summary><ul>'+l.payments.map((p,i)=>'<li>'+dateLabel(p.date)+' · '+fmt(p.amount)+' '+controls('undo','Remove',attr('id',l.id)+' '+attr('index',i),'secondary danger')+'</li>').join('')+'</ul></details>':'';
- return '<div class="row"><div><h3>'+esc(l.name)+'</h3><div class="muted">'+(l.direction==='lent'?'You lent':'You borrowed')+' '+fmt(l.amount)+' on '+dateLabel(l.date)+'</div><div><strong>'+(left?fmt(left)+' outstanding':'Paid in full')+'</strong></div>'+history+'</div><div class="actions">'+(left?controls('payment','Record repayment',attr('id',l.id),'primary'):'')+controls('edit','Edit',attr('id',l.id))+controls('remove','Delete',attr('id',l.id),'secondary danger')+'</div></div>';
- }).join('');
- return '<div class="cols">'+panel('Your loans and debts',rows||blank('Keep track of what friends owe you and what you owe others.'),controls('add','Add loan or debt','','primary'))+
+ const history=l.payments.length?'<details><summary>'+l.payments.length+' repayment'+(l.payments.length===1?'':'s')+'</summary><ul>'+l.payments.map((p,i)=>'<li>'+dateLabel(p.date)+' · '+fmt(p.amount)+' '+controls('undo','Remove',attr('id',l.id)+' '+attr('index',i)+' aria-label="Remove repayment of '+esc(fmt(p.amount))+' on '+dateLabel(p.date)+'"','secondary danger')+'</li>').join('')+'</ul></details>':'';
+ return rowStart('loans',l.id)+'<div><h3>'+esc(l.name)+'</h3><div class="muted">'+(l.direction==='lent'?'You lent':'You borrowed')+' '+fmt(l.amount)+' on '+dateLabel(l.date)+'</div><div><strong>'+(left?fmt(left)+' outstanding':'Paid in full')+'</strong>'+(l.payments.length?' · '+fmt(paid(l))+' repaid':'')+'</div><div class="track" aria-hidden="true"><i style="width:'+share(paid(l),l.amount)+'%"></i></div>'+history+'</div><div class="actions">'+(left?controls('payment','Record repayment',attr('id',l.id)+named('Record repayment',l),'primary'):'')+controls('edit','Edit',attr('id',l.id)+named('Edit',l))+controls('remove','Delete',attr('id',l.id)+named('Delete',l),'secondary danger')+'</div></li>';
+ });
+ return '<div class="tiles">'+tile('People owe you',s.owed,'Outstanding personal loans')+tile('You owe',s.owing,'Outstanding debts')+'<article class="tile"><span>Follow-ups due</span><strong class="'+(due?'warn':'')+'">'+due+'</strong><small>'+(due?'Ready to check in':'Nothing due')+'</small></article></div><div class="cols wide">'+panel('Your loans and debts',rows.length?rowList(rows):emptyState('loan','No loans or debts','Keep track of what friends owe you and what you owe others.'),controls('add','Add loan or debt','','primary'))+
  panel('15-day follow-ups','<div class="muted">The schedule starts on the lending date. Partial repayments reduce the next reminder amount; full repayment stops reminders. Calendar files add only the next reminder, and must be removed from your calendar separately if repaid.</div>'+reminderRows())+'</div>';
 }
+// Redrawing replaces the page, so remember which button or box had focus and which sections were open, then put them back.
+let entering=true, shownView='';
+function pageState(){
+ const box=$('content'), a=document.activeElement, inside=!!a&&a!==box&&box.contains(a);
+ return {open:shownView===view?[...box.querySelectorAll('details[open]>summary')].map(x=>x.textContent):[],inside,id:inside?a.id:'',key:inside?JSON.stringify(a.dataset):''};
+}
+function restorePage(was){
+ const box=$('content');
+ for(const x of box.querySelectorAll('details>summary'))if(was.open.includes(x.textContent))x.parentElement.open=true;
+ if(!was.inside)return;
+ const same=was.id?$(was.id):was.key==='{}'?null:[...box.querySelectorAll('button,[data-rec],[data-month]')].find(x=>JSON.stringify(x.dataset)===was.key);
+ (same||$('title')).focus({preventScroll:true});
+}
 function render(){
+ const was=pageState();
  const [title,sub]=titles[view];
  $('section').textContent=view==='home'?'Overview':title;
  $('title').textContent=title;$('subtitle').textContent=sub;
@@ -683,15 +1169,24 @@ function render(){
  $('undo').hidden=!last;$('undo').textContent=last?(last.type==='import'?'Undo import':'Undo delete'):'Undo';
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===view?'true':'false'));
  $('content').innerHTML={home:overview,accounts:accountsPage,invest:investPage,ledger:ledgerPage,loans:loansPage}[view]();
+ // Entrance animations play when a page opens, not on every update.
+ $('content').className=entering?'enter':'';entering=false;shownView=view;
+ renderNotices();restorePage(was);
 }
 function sample(){
  const t=today(),d=fresh(),base=shift(t,-21);
  d.invest=[{id:'s1',name:'Sample Equity Fund',type:'Fund',date:t,cost:10000000,value:11800000},{id:'s2',name:'Sample Savings Fund',type:'Fund',date:t,cost:5500000,value:5900000}];
- const opened=shift(t,-30);
+ const opened=shift(t,-200);
  d.accounts=[{id:'s8',name:'Sample bank account',type:'bank',currency:d.settings.currency,opening:15000000,openingDate:opened,created:opened,archived:false},
   {id:'s9',name:'Sample savings account',type:'savings',currency:d.settings.currency,opening:20000000,openingDate:opened,created:opened,archived:false},
   {id:'s10',name:'Sample credit card',type:'credit',currency:d.settings.currency,opening:-2500000,openingDate:opened,created:opened,archived:false}];
  d.ledger=[{id:'s3',name:'Sample paycheck',date:t,type:'Income',amount:9000000,account:'s8'},{id:'s4',name:'Sample household expense',date:t,type:'Expense',amount:1200000,account:'s10'},{id:'s5',name:'Sample savings transfer',date:t,type:'Transfer',amount:1000000,from:'s8',to:'s9'}];
+ // Five earlier months, so the income chart has a history to show.
+ const [y,mo]=t.split('-').map(Number);
+ [7850000,6420000,8100000,7075000,6890000].forEach((spent,i)=>{
+  const k=y*12+mo-2-i, date=Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0')+'-05';
+  d.ledger.push({id:'sp'+i,name:'Sample paycheck',date,type:'Income',amount:9000000,account:'s8'},{id:'sh'+i,name:'Sample rent and bills',date,type:'Expense',amount:spent,account:'s8'});
+ });
  d.loans=[{id:'s6',name:'Sample friend',date:base,direction:'lent',amount:2000000,checked:0,payments:[{date:shift(t,-4),amount:500000}]},{id:'s7',name:'Sample personal debt',date:shift(t,-11),direction:'borrowed',amount:3800000,checked:0,payments:[]}];
  return d;
 }
@@ -740,6 +1235,7 @@ function openEditor(kind,row){
  }
  $('fields').innerHTML=fields;
  $('editor').showModal();
+ $('fields').querySelector?.('input,select')?.focus();
 }
 function calendar(loan){
  const next=nextReminder(loan);
@@ -790,14 +1286,18 @@ $('recordForm').addEventListener('submit',e=>{
  }catch(e){$('error').textContent=e.message}
 });
 $('close').onclick=()=>$('editor').close();
-$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];importReport=null;nav('home')};
+$('demo').onclick=()=>{demo=demo?null:sample();undo.demo=[];demoRead=new Set();resetFilter();flowCurrency='';importReport=null;nav('home')};
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)nav(b.dataset.view)});
 $('fields').addEventListener('change',e=>{
  if(!edit||e.target.name!=='type')return;
  if(edit.view==='ledger'&&edit.kind==='record')$('acctFields').innerHTML=ledgerAccountFields(e.target.value,edit.row);
  if(edit.view==='accounts')$('openingLabel').textContent=openingLabel(e.target.value);
 });
-$('content').addEventListener('change',e=>{if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}});
+$('content').addEventListener('input',e=>{onFilterInput(e.target)});
+$('content').addEventListener('change',e=>{
+ if(e.target.id==='flowCurrency'){flowCurrency=e.target.value;render();return}
+ if(e.target.id==='currency'&&!currencyFixed()){data().settings.currency=e.target.value;persist();render();toast('Currency updated.')}
+});
 const unlocked=()=>({locked:false,raw:null,errors:[],salvage:null});
 const plural=(n,word)=>n+' '+word+(n===1?'':'s');
 // Import/restore outcomes are shown in the Overview's Backup & restore panel.
@@ -873,11 +1373,12 @@ function missingOriginals(){
  if(!load.locked&&importedIds(personal).some(x=>!known[x])){const plan=legacyPlan();if(plan)for(const a of plan.already)if(!a.changed)found.set(a.id,a.source)}
  return found;
 }
-// Version 1 details this app has no field for, shown beside the entry.
-function originalNote(r,field,label){
+// A Version 1 detail this app has no field for, or '' if there is none.
+function originalValue(r,field){
  const o=demo||!Object.prototype.hasOwnProperty.call(legacy.originals,r.id)?null:legacy.originals[r.id], v=o&&o[field];
- return (typeof v==='string'||typeof v==='number')&&v!==''&&v!==r[field]?' · '+label+' in Version 1: '+esc(v):'';
+ return (typeof v==='string'||typeof v==='number')&&v!==''&&v!==r[field]?String(v):'';
 }
+function originalNote(r,field,label){const v=originalValue(r,field);return v?' · '+label+' in Version 1: '+esc(v):''}
 function legacyPlan(){
  let raw;try{raw=localStorage.getItem(LEGACY_KEY)}catch{return null}
  return raw===null?null:planLegacyImport(raw,personal,today(),currencyFixed(),new Set(Object.keys(importRecord()?.entries||{})),legacy.again);
@@ -956,6 +1457,7 @@ $('content').addEventListener('click',e=>{
  const b=e.target.closest('button[data-action]');if(!b)return;
  const {action,id:rowId,view:target,index}=b.dataset;
  if(action==='go'){nav(target);return}
+ if(onFilterAction(action,b.dataset))return;
  if(action==='export'){exportFile();return}
  if(action==='import'){$('importFile').click();return}
  if(action==='rawExport'){if(load.raw!==null){download('Financial-Regret-saved-data-'+today()+'.json',load.raw,'application/json');toast('Saved data downloaded.')}return}
@@ -964,6 +1466,7 @@ $('content').addEventListener('click',e=>{
  if(action==='legacyAgain'){legacy.again=true;legacy.report=null;render();toast('');return}
  if(action==='legacyImport'){importLegacy();return}
  if(locked()){lockedNotice();return}
+ if(action==='new'){nav(target);openEditor('record');return}
  const key=['ack','calendar','payment','undo'].includes(action)?'loans':view;
  const row=data()[key]?.find(r=>r.id===rowId);
  if(action==='add'){openEditor('record');return}
@@ -1004,6 +1507,11 @@ $('importFile').addEventListener('change',e=>{
  if(f.size>5000000){report({ok:false,title:'That file is too large to be a backup from this app. Nothing was changed.',lines:[]});return}
  f.text().then(importText,()=>{report({ok:false,title:'The file couldn’t be read. Nothing was changed.',lines:[]})});
 });
+// The theme buttons. theme.js has already applied the saved choice.
+Theme.onPaint(choice=>{for(const c of ['Light','Dark','System'])$('theme'+c).setAttribute('aria-pressed',String(choice===c.toLowerCase()))});
+$('themePicker').addEventListener('click',e=>{const b=e.target.closest('[data-theme-choice]');if(b&&!Theme.set(b.dataset.themeChoice))toast('Theme changed for now. This browser didn’t save the choice.')});
+initSearch();
+initNotices();
 noteImported(missingOriginals());
 render();
 window.addEventListener('focus',()=>{if(!$('editor').open)render()});

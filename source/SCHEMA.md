@@ -134,3 +134,9 @@ ever read. This is separate from Migrations above, whose "version 1" is an old f
 - **Saving:** a safety copy is stored as `finregret-tracker-v2-before-v1-import-<timestamp>` and read back before
   confirmation is asked. The combined dataset is checked, saved in one write, then read back and compared. If that
   fails, the previous data is put back.
+
+## Display settings
+Kept apart from the data above, never in backups, and safe to delete:
+- `finregret-tracker-v2-theme`: `light`, `dark` or `system`.
+- `finregret-tracker-v2-read-notices`: a list of the IDs of notifications that were read. An ID includes the details that
+  matter (such as the follow-up date), so a changed situation shows as unread.
